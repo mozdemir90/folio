@@ -114,12 +114,12 @@ class RecentDocumentsService {
     try {
       if (filePath.trim().isEmpty) return;
       final f = File(filePath);
+      if (!await f.exists()) return;
       int size = 0;
-      if (await f.exists()) {
-        try {
-          size = await f.length();
-        } catch (_) {}
-      }
+      try {
+        size = await f.length();
+      } catch (_) {}
+      if (size <= 0) return;
 
       final separator = filePath.contains(r'\') ? r'\' : '/';
       final fileName = filePath.split(separator).last;
@@ -143,6 +143,36 @@ class RecentDocumentsService {
 
       final file = await _getFile();
       await file.writeAsString(jsonEncode(docs.map((d) => d.toJson()).toList()));
+    } catch (_) {}
+  }
+
+  static Future<void> renameDocument(
+    String oldPath,
+    String newPath,
+    String newFileName,
+  ) async {
+    try {
+      final docs = await getRecentDocuments();
+      final index = docs.indexWhere(
+        (d) => d.filePath.toLowerCase() == oldPath.toLowerCase(),
+      );
+      if (index != -1) {
+        final f = File(newPath);
+        int size = docs[index].fileSize;
+        if (await f.exists()) {
+          try {
+            size = await f.length();
+          } catch (_) {}
+        }
+        docs[index] = RecentDocument(
+          filePath: newPath,
+          fileName: newFileName,
+          lastOpened: docs[index].lastOpened,
+          fileSize: size,
+        );
+        final file = await _getFile();
+        await file.writeAsString(jsonEncode(docs.map((d) => d.toJson()).toList()));
+      }
     } catch (_) {}
   }
 

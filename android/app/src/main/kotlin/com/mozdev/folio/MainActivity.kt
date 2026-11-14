@@ -1,4 +1,4 @@
-package com.folio.pdfreader
+package com.mozdev.folio
 
 import android.content.Intent
 import android.net.Uri

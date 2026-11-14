@@ -3,10 +3,10 @@ GELİŞTİRİCİ / ARKADAŞINIZ İÇİN TEKNİK VE DERLEME REHBERİ
 ====================================================================
 
 1. PAKET BİLGİSİ:
-- Application ID (Package Name): com.folio.pdfreader
-- Namespace: com.folio.pdfreader
+- Application ID (Package Name): com.mozdev.folio
+- Namespace: com.mozdev.folio
 - Version Name: 1.0.0
-- Version Code: 1
+- Version Code: 5
 - Android SDK Versiyonları: compileSdk 36, minSdk 21+, targetSdk 36
 
 2. GITHUB DEPOSU:

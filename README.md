@@ -80,7 +80,7 @@ Masaüstünde (Windows, macOS) çok sekmeli, kalemle not almayı destekleyen ver
 ### 📱 Android Entegrasyonu
 * **Evrensel Intent Desteği:** Dosya yöneticisi, WhatsApp, e-posta veya web tarayıcısından gelen PDF'leri tek tıkla doğrudan açma (`ACTION_VIEW` ve `ACTION_SEND`).
 * **Güvenli Dosya Paylaşımı:** AndroidX `FileProvider` ile geniş izin taleplerine gerek kalmadan güvenli önbellekleme ve dışa aktarım.
-* **Google Play Uyumlu:** `com.folio.pdfreader` paket kimliği ile Play Store politikalarına tam uyumlu.
+* **Google Play Uyumlu:** `com.mozdev.folio` paket kimliği ile Play Store politikalarına tam uyumlu.
 
 ---
 

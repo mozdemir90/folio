@@ -5,9 +5,9 @@ FOLIO - ANDROID RELEASE (AAB) VE İMZALAMA BİLGİLERİ
 1. UYGULAMA VE SÜRÜM BİLGİLERİ
 -------------------------------------------------------------
 * Uygulama Adı        : Folio
-* Paket Kimliği (ID)   : com.folio.pdfreader
+* Paket Kimliği (ID)   : com.mozdev.folio
 * Sürüm Adı (Version)  : 1.0.0
-* Sürüm Kodu (Code)    : 1
+* Sürüm Kodu (Code)    : 5 (VersionCode 5 - QA Hata Düzeltmeleri ve Geliştirmeler)
 * Hedef Android SDK    : Android 14+ (API 34/35/36 uyumlu)
 * Minimum Android SDK  : Android 5.0 (API 21+)
 * Üretilen Dosya       : app-release.aab (Google Play için hazır)
@@ -27,17 +27,14 @@ Gelecekteki tüm Folio güncellemeleri bu anahtarla imzalanmalıdır!
 
 3. SERTİFİKA PARMAK İZLERİ (FINGERPRINTS)
 -------------------------------------------------------------
-* SHA-256 : 83:2D:01:FF:27:BF:39:D4:B8:A6:45:28:E0:0E:C6:3F:AC:09:AD:54:3B:9C:8D:9E:4F:C6:7E:42:5F:32:5F:7E
-* SHA-1   : 95:92:30:EB:DB:7E:99:B2:05:D9:7F:37:31:92:03:13:82:2C:DF:CC
+* SHA-256 : D9:C6:3C:77:5B:D6:76:C5:BB:1B:3D:1D:88:45:F8:38:A7:48:ED:03:C3:7E:DA:5A:76:BA:A4:2F:B3:A6:84:3B
+* SHA-1   : F6:04:9E:D6:87:06:68:D5:4D:EC:DF:25:30:C4:D7:1D:BD:E9:93:28
+* MD5     : 3A:47:56:A1:74:E5:8F:C4:BE:35:5B:11:9D:7F:55:79
 
 4. GOOGLE PLAY CONSOLE YÜKLEME ADIMI
 -------------------------------------------------------------
 1. Google Play Console'a giriş yapın (https://play.google.com/console).
-2. "Uygulama oluştur" (Create App) deyin:
-   - Ad: Folio
-   - Dil: Türkçe (veya İngilizce)
-   - Tür: Uygulama / Ücretsiz
-3. "Sürüm oluştur" (Create Release) ekranına gidin.
-4. "Uygulama paketleri" bölümüne 'app-release.aab' dosyasını sürükleyip bırakın.
-5. Google Play otomatik olarak analiz edip paketi kabul edecektir.
+2. "Sürüm oluştur" (Create Release) ekranına gidin.
+3. "Uygulama paketleri" bölümüne 'app-release.aab' dosyasını sürükleyip bırakın.
+4. Google Play otomatik olarak analiz edip paketi kabul edecektir.
 =============================================================

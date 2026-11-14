@@ -153,6 +153,20 @@ class AnnotationStorageService {
       }
     } catch (_) {}
   }
+
+  static Future<void> migrateAnnotations(String oldPath, String newPath) async {
+    try {
+      final dir = await _getAnnotationsDir();
+      final oldFile = File('${dir.path}/${_getFileHash(oldPath)}.json');
+      if (await oldFile.exists()) {
+        final newFile = File('${dir.path}/${_getFileHash(newPath)}.json');
+        await oldFile.copy(newFile.path);
+        try {
+          await oldFile.delete();
+        } catch (_) {}
+      }
+    } catch (_) {}
+  }
 }
 
 class AnnotationPainter extends CustomPainter {

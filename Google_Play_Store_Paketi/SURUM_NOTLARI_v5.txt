@@ -1,0 +1,28 @@
+<tr-TR>
+Folio v1.0.0 (Sürüm 5) Güncelleme Notları:
+
+• Kararlılık ve Açılış İyileştirmesi: Belgelerin açılış performansı artırıldı, yükleme ekranında takılma sorunu tamamen giderildi.
+• Şifreli PDF Desteği: Parola korumalı banka dekontu, e-Devlet ve bordro gibi PDF'ler için güvenli parola giriş ve açma ekranı eklendi.
+• Çizimleri PDF'e Kaydetme / Paylaşma: Kalemle yapılan el yazısı ve çizimler artık dışa aktarılan PDF belgesine doğrudan işleniyor.
+• Akıllı Dosya Yeniden Adlandırma: Yeniden adlandırma işlemi dosya sistemine tam entegre edildi, çizimler ve okuma sayfası korunuyor.
+• Sadeleştirilmiş Üst Menü: Mobil cihazlarda uzun dosya adlarının tek harfe düşme sorunu çözüldü, başlık alanı genişletildi.
+• Gece Okuma Modu: Göz yormayan koyu arka plan okuma modu eklendi.
+• Sayfa Düzeni Uyumu: Karışık yatay ve dikey sayfalara sahip belgeler ekran genişliğine otomatik olarak kusursuz hizalanıyor.
+• Geçersiz Sayfa Numarası Uyarısı: Sayfaya atlama penceresine dinamik sayfa aralığı denetimi eklendi.
+• Temiz Hata Mesajları: Bozuk veya erişilemeyen dosyalar için anlaşılır Türkçe hata uyarıları hazırlandı.
+• Son Açılanlar Listesi: Yalnızca başarıyla açılan ve doğrulanan sağlam belgelerin listeye eklenmesi sağlandı.
+</tr-TR>
+<en-US>
+Folio v1.0.0 (Version 5) Release Notes:
+
+• Performance & Reliability: Resolved loading stalls and improved document opening speeds.
+• Password-Protected PDFs: Added support for opening encrypted documents with a secure password dialog.
+• Export with Annotations: Freehand drawings are now baked directly into exported/shared PDF documents.
+• Smarter Renaming: Renaming now properly manages physical files while preserving annotations and reading position.
+• Clean Header Bar: Optimized top navigation bar on mobile for full document title visibility.
+• Night Reading Mode: Added inverted dark theme for comfortable reading in low-light environments.
+• Mixed Orientation Fit: Automatically adapts zoom to fit wide/landscape pages without horizontal overflow.
+• Interactive Page Navigation: Added live validation to the "Go to Page" dialog.
+• Friendly Error Messages: Replaced internal error codes with clear, helpful explanations.
+• Clean Recents List: Only verified, successfully opened files are stored in the recents list.
+</en-US>
