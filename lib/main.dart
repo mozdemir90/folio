@@ -116,6 +116,7 @@ class PdfTab {
   int currentPage;
   int totalPages;
   double zoomRatio;
+  int rotationDegrees;
   Map<int, List<DrawingStroke>> annotations;
   List<Map<String, dynamic>> undoHistory;
 
@@ -130,6 +131,7 @@ class PdfTab {
     this.currentPage = 1,
     this.totalPages = 0,
     this.zoomRatio = 1.0,
+    this.rotationDegrees = 0,
     Map<int, List<DrawingStroke>>? annotations,
     List<Map<String, dynamic>>? undoHistory,
   })  : annotations = annotations ?? {},
@@ -874,6 +876,69 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
     }
   }
 
+  void _rotateActiveDocumentCW() {
+    _rotateActiveDocument(90);
+  }
+
+  void _rotateActiveDocumentCCW() {
+    _rotateActiveDocument(-90);
+  }
+
+  void _rotateActiveDocument(int deltaDegrees) {
+    final activeTab = _activeTab;
+    if (activeTab == null) return;
+    final doc = activeTab.document ?? (activeTab.controller.isReady ? activeTab.controller.document : null);
+    if (doc == null || doc.pages.isEmpty) {
+      _showSnackBar('Döndürülecek sayfa bulunamadı', isError: true);
+      return;
+    }
+
+    final isClockwise = deltaDegrees > 0;
+    final newDegrees = (activeTab.rotationDegrees + deltaDegrees) % 360;
+    activeTab.rotationDegrees = newDegrees < 0 ? newDegrees + 360 : newDegrees;
+
+    // Rotate pages natively in pdfrx
+    doc.pages = doc.pages.map((p) => isClockwise ? p.rotatedCW90() : p.rotatedCCW90()).toList();
+
+    // Rotate existing hand-drawn annotations to match the new page orientation
+    _rotateAnnotations(activeTab, isClockwise);
+
+    setState(() {});
+
+    _showSnackBar('Belge 90° döndürüldü (${activeTab.rotationDegrees}°)');
+
+    // Automatically re-fit width to guarantee zero overflow in the new orientation
+    Future.delayed(const Duration(milliseconds: 150), () {
+      if (mounted) _fitWidth();
+    });
+  }
+
+  void _rotateAnnotations(PdfTab tab, bool clockwise) {
+    if (tab.annotations.isEmpty) return;
+    final newAnnotations = <int, List<DrawingStroke>>{};
+    for (final entry in tab.annotations.entries) {
+      final rotatedStrokes = <DrawingStroke>[];
+      for (final stroke in entry.value) {
+        final rotatedPoints = stroke.points.map((pt) {
+          if (clockwise) {
+            return DrawingPoint((1.0 - pt.y).clamp(0.0, 1.0), pt.x.clamp(0.0, 1.0));
+          } else {
+            return DrawingPoint(pt.y.clamp(0.0, 1.0), (1.0 - pt.x).clamp(0.0, 1.0));
+          }
+        }).toList();
+        rotatedStrokes.add(DrawingStroke(
+          id: stroke.id,
+          points: rotatedPoints,
+          color: stroke.color,
+          strokeWidth: stroke.strokeWidth,
+          isHighlighter: stroke.isHighlighter,
+        ));
+      }
+      newAnnotations[entry.key] = rotatedStrokes;
+    }
+    tab.annotations = newAnnotations;
+  }
+
   void _toggleSearch() {
     setState(() {
       _isSearchVisible = !_isSearchVisible;
@@ -1134,6 +1199,8 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
 
       String sharePath = activeTab.filePath;
       final hasAnnotations = activeTab.annotations.values.any((list) => list.isNotEmpty);
+      final isRotated = activeTab.rotationDegrees != 0;
+
       if (hasAnnotations && activeTab.document != null) {
         final withDrawings = await _promptExportMode();
         if (withDrawings == null) return;
@@ -1141,7 +1208,7 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
           final rendered = await _renderAnnotatedBytes(activeTab);
           if (rendered != null) {
             final tempDir = Directory.systemTemp;
-            final targetDir = Directory('${tempDir.path}/annotated_shares');
+            final targetDir = Directory('${tempDir.path}/shares');
             if (!targetDir.existsSync()) {
               targetDir.createSync(recursive: true);
             }
@@ -1149,7 +1216,27 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
             await annotatedFile.writeAsBytes(rendered);
             sharePath = annotatedFile.path;
           }
+        } else if (isRotated) {
+          final rotatedBytes = await activeTab.document!.encodePdf();
+          final tempDir = Directory.systemTemp;
+          final targetDir = Directory('${tempDir.path}/shares');
+          if (!targetDir.existsSync()) {
+            targetDir.createSync(recursive: true);
+          }
+          final shareFile = File('${targetDir.path}/${activeTab.fileName}');
+          await shareFile.writeAsBytes(rotatedBytes);
+          sharePath = shareFile.path;
         }
+      } else if (isRotated && activeTab.document != null) {
+        final rotatedBytes = await activeTab.document!.encodePdf();
+        final tempDir = Directory.systemTemp;
+        final targetDir = Directory('${tempDir.path}/shares');
+        if (!targetDir.existsSync()) {
+          targetDir.createSync(recursive: true);
+        }
+        final shareFile = File('${targetDir.path}/${activeTab.fileName}');
+        await shareFile.writeAsBytes(rotatedBytes);
+        sharePath = shareFile.path;
       }
 
       await _openFileChannel.invokeMethod('shareFile', {
@@ -1176,6 +1263,8 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
 
       Uint8List bytes;
       final hasAnnotations = activeTab.annotations.values.any((list) => list.isNotEmpty);
+      final isRotated = activeTab.rotationDegrees != 0;
+
       if (hasAnnotations && activeTab.document != null) {
         final withDrawings = await _promptExportMode();
         if (withDrawings == null) return;
@@ -1183,9 +1272,13 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
           final rendered = await _renderAnnotatedBytes(activeTab);
           if (rendered == null) return;
           bytes = rendered;
+        } else if (isRotated) {
+          bytes = await activeTab.document!.encodePdf();
         } else {
           bytes = await file.readAsBytes();
         }
+      } else if (isRotated && activeTab.document != null) {
+        bytes = await activeTab.document!.encodePdf();
       } else {
         bytes = await file.readAsBytes();
       }
@@ -1865,6 +1958,10 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
             _closeDocument,
         const SingleActivator(LogicalKeyboardKey.keyF, control: true):
             _toggleSearch,
+        const SingleActivator(LogicalKeyboardKey.keyR, control: true):
+            _rotateActiveDocumentCW,
+        const SingleActivator(LogicalKeyboardKey.keyR, control: true, shift: true):
+            _rotateActiveDocumentCCW,
         const SingleActivator(LogicalKeyboardKey.tab, control: true):
             _nextTab,
         const SingleActivator(LogicalKeyboardKey.tab, control: true, shift: true):
@@ -1887,6 +1984,10 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
             _closeDocument,
         const SingleActivator(LogicalKeyboardKey.keyF, meta: true):
             _toggleSearch,
+        const SingleActivator(LogicalKeyboardKey.keyR, meta: true):
+            _rotateActiveDocumentCW,
+        const SingleActivator(LogicalKeyboardKey.keyR, meta: true, shift: true):
+            _rotateActiveDocumentCCW,
         const SingleActivator(LogicalKeyboardKey.tab, meta: true):
             _nextTab,
         const SingleActivator(LogicalKeyboardKey.tab, meta: true, shift: true):
@@ -2210,6 +2311,15 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
             onPressed: _fitPage,
           ),
           const SizedBox(width: 4),
+
+          // Rotate Clockwise
+          IconButton(
+            icon: const Icon(Icons.rotate_right_rounded, size: 19),
+            tooltip: '90° Sağa Döndür ($_modKey + R)',
+            onPressed: _rotateActiveDocumentCW,
+          ),
+          const SizedBox(width: 4),
+
           IconButton(
             icon: const Icon(Icons.search_rounded, size: 19),
             tooltip: 'Belgede Ara ($_modKey + F)',
@@ -2262,6 +2372,12 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
             tooltip: 'Diğer İşlemler',
             onSelected: (value) {
               switch (value) {
+                case 'rotate_cw':
+                  _rotateActiveDocumentCW();
+                  break;
+                case 'rotate_ccw':
+                  _rotateActiveDocumentCCW();
+                  break;
                 case 'move':
                   _moveActiveDocument();
                   break;
@@ -2274,6 +2390,27 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
               }
             },
             itemBuilder: (context) => [
+              const PopupMenuItem(
+                value: 'rotate_cw',
+                child: Row(
+                  children: [
+                    Icon(Icons.rotate_right_rounded, size: 18),
+                    SizedBox(width: 8),
+                    Text('90° Sağa Döndür'),
+                  ],
+                ),
+              ),
+              const PopupMenuItem(
+                value: 'rotate_ccw',
+                child: Row(
+                  children: [
+                    Icon(Icons.rotate_left_rounded, size: 18),
+                    SizedBox(width: 8),
+                    Text('90° Sola Döndür'),
+                  ],
+                ),
+              ),
+              const PopupMenuDivider(),
               const PopupMenuItem(
                 value: 'move',
                 child: Row(
@@ -2744,6 +2881,9 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
               case 'thumbnails':
                 _showThumbnailsBottomSheet(context);
                 break;
+              case 'rotate_cw':
+                _rotateActiveDocumentCW();
+                break;
               case 'night_mode':
                 _toggleNightMode();
                 break;
@@ -2801,6 +2941,16 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
                     Icon(Icons.grid_view_rounded, size: 18),
                     SizedBox(width: 10),
                     Text('Sayfa Önizlemeleri'),
+                  ],
+                ),
+              ),
+              const PopupMenuItem(
+                value: 'rotate_cw',
+                child: Row(
+                  children: [
+                    Icon(Icons.rotate_right_rounded, size: 18),
+                    SizedBox(width: 10),
+                    Text('90° Sağa Döndür'),
                   ],
                 ),
               ),

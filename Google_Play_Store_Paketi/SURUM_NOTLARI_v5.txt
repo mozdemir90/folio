@@ -1,6 +1,8 @@
 <tr-TR>
 Folio v1.0.0 (Sürüm 5) Güncelleme Notları:
 
+• Sayfa / Belge Döndürme (90° Sağa Döndür): Yan veya ters taranmış belgeler için 90° saat yönünde döndürme özelliği eklendi. Çizimler yeni açıya göre korunuyor ve döndürülmüş haliyle kaydedilip paylaşılabiliyor.
+• Masaüstü Kısayolları (macOS / Windows): Belgeyi döndürmek için Cmd+R / Ctrl+R kısayolu ve üst araç çubuğu butonu eklendi.
 • Kararlılık ve Açılış İyileştirmesi: Belgelerin açılış performansı artırıldı, yükleme ekranında takılma sorunu tamamen giderildi.
 • Şifreli PDF Desteği: Parola korumalı banka dekontu, e-Devlet ve bordro gibi PDF'ler için güvenli parola giriş ve açma ekranı eklendi.
 • Çizimleri PDF'e Kaydetme / Paylaşma: Kalemle yapılan el yazısı ve çizimler artık dışa aktarılan PDF belgesine doğrudan işleniyor.
@@ -15,6 +17,8 @@ Folio v1.0.0 (Sürüm 5) Güncelleme Notları:
 <en-US>
 Folio v1.0.0 (Version 5) Release Notes:
 
+• Page & Document Rotation: Rotate sideways or upside-down scanned PDFs 90° clockwise with full annotation synchronization and export support.
+• Desktop Shortcuts (macOS / Windows): Added Cmd+R / Ctrl+R keyboard shortcuts and toolbar button for instant rotation.
 • Performance & Reliability: Resolved loading stalls and improved document opening speeds.
 • Password-Protected PDFs: Added support for opening encrypted documents with a secure password dialog.
 • Export with Annotations: Freehand drawings are now baked directly into exported/shared PDF documents.
