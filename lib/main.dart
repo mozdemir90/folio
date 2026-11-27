@@ -3623,37 +3623,26 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
                           onTap: () => _handleToolScan(context),
                         ),
                       ),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: _buildHomeToolCard(
                           icon: Icons.photo_library_rounded,
                           iconColor: const Color(0xFF0D9488),
-                          title: 'Görselden',
+                          title: 'Fotoğraftan PDF',
                           isDark: isDark,
                           borderColor: borderColor,
                           onTap: () => _handleToolImageToPdf(context),
                         ),
                       ),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: _buildHomeToolCard(
                           icon: Icons.call_merge_rounded,
                           iconColor: const Color(0xFFEA580C),
-                          title: 'Birleştir',
+                          title: 'PDF Birleştir',
                           isDark: isDark,
                           borderColor: borderColor,
                           onTap: () => _handleToolMergePdf(context),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: _buildHomeToolCard(
-                          icon: Icons.draw_rounded,
-                          iconColor: const Color(0xFF7C3AED),
-                          title: 'İmzala',
-                          isDark: isDark,
-                          borderColor: borderColor,
-                          onTap: () => _handleToolSignPdf(context),
                         ),
                       ),
                     ],
@@ -3722,7 +3711,7 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 2),
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: borderColor),
@@ -3732,22 +3721,22 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Container(
-                width: 34,
-                height: 34,
+                width: 38,
+                height: 38,
                 decoration: BoxDecoration(
                   color: iconColor.withValues(alpha: isDark ? 0.22 : 0.12),
-                  borderRadius: BorderRadius.circular(9),
+                  borderRadius: BorderRadius.circular(10),
                 ),
-                child: Icon(icon, size: 18, color: iconColor),
+                child: Icon(icon, size: 20, color: iconColor),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               Text(
                 title,
                 textAlign: TextAlign.center,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: 12,
                   fontWeight: FontWeight.w600,
                   color: isDark ? Colors.white : const Color(0xFF1E293B),
                 ),
