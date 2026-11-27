@@ -85,5 +85,9 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Folio, belgelerinizi tarayarak PDF formatına dönüştürmek için kamerayı kullanır.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Folio, fotoğraflarınızı PDF belgelerine dönüştürmek ve birleştirmek için fotoğraf galerisine erişir.</string>
 </dict>
 </plist>

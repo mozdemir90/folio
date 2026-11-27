@@ -11,7 +11,7 @@ import 'package:pdfrx/pdfrx.dart' as rx;
 class PdfToolsService {
   /// 1. Belge Tarama (WhatsApp / Google Drive benzeri akıllı kamera tarayıcısı)
   static Future<File?> scanDocument(BuildContext context) async {
-    if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
+    if (!kIsWeb && Platform.isAndroid) {
       DocumentScanner? scanner;
       try {
         scanner = DocumentScanner(
@@ -94,26 +94,32 @@ class PdfToolsService {
         } catch (_) {}
       }
     } else {
-      // Masaüstü platformları için bilgilendirme
+      // iOS ve Masaüstü platformları için bilgilendirme ve fotoğraf seçimi
       if (context.mounted) {
+        final isAppleMobile = !kIsWeb && Platform.isIOS;
         showDialog(
           context: context,
           builder: (ctx) => AlertDialog(
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            title: const Row(
+            title: Row(
               children: [
-                Icon(Icons.camera_alt_rounded, color: Colors.blueAccent),
-                SizedBox(width: 8),
-                Text('Kamera ile Tarama'),
+                Icon(
+                  isAppleMobile ? Icons.camera_alt_rounded : Icons.photo_library_rounded,
+                  color: const Color(0xFF4F46E5),
+                ),
+                const SizedBox(width: 8),
+                Text(isAppleMobile ? 'Belgeyi PDF Yap' : 'Fotoğraftan PDF'),
               ],
             ),
-            content: const Text(
-              'Kamera ile otomatik kenar algılamalı belge tarama özelliği mobil cihazlar (Android & iOS) için optimize edilmiştir.\n\nMasaüstünde elinizdeki taranmış veya çekilmiş fotoğrafları PDF yapmak için "Fotoğrafları PDF Yap" aracını kullanabilirsiniz.',
+            content: Text(
+              isAppleMobile
+                  ? 'Kameranızla çektiğiniz veya galerinizdeki fotoğrafları seçerek saniyeler içinde yüksek kaliteli bir PDF belgesine dönüştürebilirsiniz.'
+                  : 'Masaüstünde elinizdeki taranmış veya çekilmiş fotoğrafları saniyeler içinde PDF belgesine dönüştürebilirsiniz.',
             ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx),
-                child: const Text('Anladım'),
+                child: const Text('Vazgeç'),
               ),
               FilledButton.icon(
                 onPressed: () {
