@@ -12,10 +12,11 @@ class PdfToolsService {
   /// 1. Belge Tarama (WhatsApp / Google Drive benzeri akıllı kamera tarayıcısı)
   static Future<File?> scanDocument(BuildContext context) async {
     if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
+      DocumentScanner? scanner;
       try {
-        final scanner = DocumentScanner(
+        scanner = DocumentScanner(
           options: DocumentScannerOptions(
-            documentFormats: {DocumentFormat.pdf, DocumentFormat.jpeg},
+            documentFormats: {DocumentFormat.pdf},
             pageLimit: 100,
             mode: ScannerMode.full,
             isGalleryImport: true,
@@ -46,15 +47,51 @@ class PdfToolsService {
         return null;
       } catch (e) {
         debugPrint('Belge tarama hatası: $e');
+        final errText = e.toString().toLowerCase();
+        // Kullanıcı iptal ettiyse hiçbir hata mesajı gösterme
+        if (errText.contains('cancel')) {
+          return null;
+        }
+
         if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Tarama başlatılamadı veya iptal edildi: $e'),
-              behavior: SnackBarBehavior.floating,
+          showDialog(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+              title: const Row(
+                children: [
+                  Icon(Icons.info_outline_rounded, color: Color(0xFF4F46E5)),
+                  SizedBox(width: 8),
+                  Text('Tarama Başlatılamadı'),
+                ],
+              ),
+              content: const Text(
+                'Cihazınızdaki Google Belge Tarama servisi şu anda yanıt vermedi.\n\nDilerseniz fotoğraflarınızı seçerek veya kameradan çekerek saniyeler içinde PDF\'e dönüştürebilirsiniz.',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Kapat'),
+                ),
+                FilledButton.icon(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    convertImagesToPdf(context);
+                  },
+                  icon: const Icon(Icons.photo_library_rounded, size: 18),
+                  label: const Text('Fotoğraftan PDF Yap'),
+                ),
+              ],
             ),
           );
         }
         return null;
+      } finally {
+        try {
+          await scanner?.close();
+        } catch (_) {}
       }
     } else {
       // Masaüstü platformları için bilgilendirme
