@@ -9,6 +9,7 @@ import 'pdf_export_service.dart';
 import 'pdf_tools_service.dart';
 import 'recent_documents.dart';
 import 'recent_documents_view.dart';
+import 'signature_service.dart';
 
 void main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -197,6 +198,8 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
   double _highlighterWidth = 24.0;
   bool _nightMode = false;
   int _passwordAttemptCount = 0;
+  List<DrawingStroke>? _pendingSignatureStrokes;
+  int? _signatureTargetPage;
 
   void _toggleNightMode() {
     setState(() {
@@ -578,6 +581,95 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
     }
   }
 
+  Future<void> _handleToolSignPdf(BuildContext ctx) async {
+    final files = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['pdf'],
+      dialogTitle: 'İmzalanacak PDF Belgesini Seçin',
+    );
+    if (files.isNotEmpty && files.first.path != null && mounted) {
+      _checkAndOpenFile(files.first.path!);
+      Future.delayed(const Duration(milliseconds: 650), () {
+        if (mounted && _activeTab != null) {
+          _startSignatureFlow();
+        }
+      });
+    }
+  }
+
+  Future<void> _startSignatureFlow() async {
+    final activeTab = _activeTab;
+    if (activeTab == null) return;
+
+    final strokes = await showDialog<List<DrawingStroke>>(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) => const SignatureDialog(),
+    );
+
+    if (strokes != null && strokes.isNotEmpty && mounted) {
+      setState(() {
+        _pendingSignatureStrokes = strokes;
+        _signatureTargetPage = _currentPage;
+      });
+      _showSnackBar(
+        'İmzanızı istediğiniz konuma sürükleyip yeşil onay butonuna dokunun.',
+      );
+    }
+  }
+
+  void _applySignatureToPage(
+    PdfTab tab,
+    int pageNumber,
+    Offset position,
+    Size signatureSize,
+    Size pageSize,
+  ) {
+    if (_pendingSignatureStrokes == null) return;
+
+    final List<DrawingStroke> placedStrokes = [];
+
+    for (final stroke in _pendingSignatureStrokes!) {
+      final List<DrawingPoint> translatedPoints = [];
+      for (final pt in stroke.points) {
+        final pageX = (position.dx + pt.x * signatureSize.width) / pageSize.width;
+        final pageY = (position.dy + pt.y * signatureSize.height) / pageSize.height;
+        translatedPoints.add(DrawingPoint(pageX.clamp(0.0, 1.0), pageY.clamp(0.0, 1.0)));
+      }
+
+      placedStrokes.add(
+        DrawingStroke(
+          id: 'sig_${DateTime.now().microsecondsSinceEpoch}_${placedStrokes.length}',
+          points: translatedPoints,
+          color: stroke.color,
+          strokeWidth: stroke.strokeWidth,
+          isHighlighter: false,
+        ),
+      );
+    }
+
+    setState(() {
+      tab.annotations.putIfAbsent(pageNumber, () => []);
+      tab.annotations[pageNumber]!.addAll(placedStrokes);
+      _pendingSignatureStrokes = null;
+      _signatureTargetPage = null;
+    });
+
+    AnnotationStorageService.saveAnnotations(tab.filePath, tab.annotations);
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text('İmza belgeye eklendi. Değişiklikleri kaydetmek için dokunun.'),
+        behavior: SnackBarBehavior.floating,
+        action: SnackBarAction(
+          label: 'Kaydet',
+          textColor: Colors.amberAccent,
+          onPressed: _saveActiveDocument,
+        ),
+      ),
+    );
+  }
+
   void _showPdfToolsSheet(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final surfaceColor = isDark ? const Color(0xFF1E2024) : Colors.white;
@@ -681,6 +773,20 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
           onTap: () {
             Navigator.pop(context);
             _handleToolMergePdf(context);
+          },
+        ),
+        buildToolTile(
+          icon: Icons.draw_rounded,
+          iconColor: const Color(0xFF7C3AED),
+          title: 'Belge İmzala',
+          subtitle: 'Belgenize parmağınızla veya kayıtlı imzanızla imza ekleyin',
+          onTap: () {
+            Navigator.pop(context);
+            if (_activeTab != null) {
+              _startSignatureFlow();
+            } else {
+              _handleToolSignPdf(context);
+            }
           },
         ),
         const SizedBox(height: 12),
@@ -2169,6 +2275,15 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
                                 style: TextStyle(color: Colors.redAccent)),
                           ),
                         const Spacer(),
+                        FilledButton.tonalIcon(
+                          onPressed: () {
+                            Navigator.pop(ctx);
+                            _startSignatureFlow();
+                          },
+                          icon: const Icon(Icons.draw_rounded, size: 18, color: Color(0xFF7C3AED)),
+                          label: const Text('İmza Ekle'),
+                        ),
+                        const SizedBox(width: 8),
                         FilledButton(
                           onPressed: () => Navigator.pop(ctx),
                           child: const Text('Tamam'),
@@ -2837,6 +2952,14 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
             });
           },
         ),
+        // Signature tool
+        buildToolBtn(
+          icon: Icons.draw_rounded,
+          tooltip: 'Belgeyi İmzala',
+          isSelected: _pendingSignatureStrokes != null,
+          activeColor: const Color(0xFF7C3AED),
+          onTap: _startSignatureFlow,
+        ),
 
         // Color picker chips when Highlighter or Pen is active
         if (isHighlighter || isPen) ...[
@@ -3176,6 +3299,9 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
               case 'night_mode':
                 _toggleNightMode();
                 break;
+              case 'sign':
+                _startSignatureFlow();
+                break;
               case 'pdf_tools':
                 _showPdfToolsSheet(context);
                 break;
@@ -3274,6 +3400,20 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
             const PopupMenuDivider(),
 
             // GRUP 3: Araçlar ve İşlemler
+            const PopupMenuItem(
+              value: 'sign',
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.draw_rounded,
+                    size: 18,
+                    color: Color(0xFF7C3AED),
+                  ),
+                  SizedBox(width: 10),
+                  Text('Belgeyi İmzala...'),
+                ],
+              ),
+            ),
             PopupMenuItem(
               value: 'pdf_tools',
               child: Row(
@@ -3483,26 +3623,37 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
                           onTap: () => _handleToolScan(context),
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 6),
                       Expanded(
                         child: _buildHomeToolCard(
                           icon: Icons.photo_library_rounded,
                           iconColor: const Color(0xFF0D9488),
-                          title: 'Görselden PDF',
+                          title: 'Görselden',
                           isDark: isDark,
                           borderColor: borderColor,
                           onTap: () => _handleToolImageToPdf(context),
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 6),
                       Expanded(
                         child: _buildHomeToolCard(
                           icon: Icons.call_merge_rounded,
                           iconColor: const Color(0xFFEA580C),
-                          title: 'PDF Birleştir',
+                          title: 'Birleştir',
                           isDark: isDark,
                           borderColor: borderColor,
                           onTap: () => _handleToolMergePdf(context),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: _buildHomeToolCard(
+                          icon: Icons.draw_rounded,
+                          iconColor: const Color(0xFF7C3AED),
+                          title: 'İmzala',
+                          isDark: isDark,
+                          borderColor: borderColor,
+                          onTap: () => _handleToolSignPdf(context),
                         ),
                       ),
                     ],
@@ -3571,7 +3722,7 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 2),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: borderColor),
@@ -3581,22 +3732,22 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Container(
-                width: 38,
-                height: 38,
+                width: 34,
+                height: 34,
                 decoration: BoxDecoration(
                   color: iconColor.withValues(alpha: isDark ? 0.22 : 0.12),
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(9),
                 ),
-                child: Icon(icon, size: 20, color: iconColor),
+                child: Icon(icon, size: 18, color: iconColor),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Text(
                 title,
                 textAlign: TextAlign.center,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: 11,
                   fontWeight: FontWeight.w600,
                   color: isDark ? Colors.white : const Color(0xFF1E293B),
                 ),
@@ -3866,6 +4017,25 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
               Size(rectExternal.width, rectExternal.height),
             ),
           ),
+          if (_pendingSignatureStrokes != null &&
+              (_signatureTargetPage == page.pageNumber || _signatureTargetPage == null))
+            MovableSignatureOverlay(
+              strokes: _pendingSignatureStrokes!,
+              pageSize: Size(rectExternal.width, rectExternal.height),
+              onCancel: () {
+                setState(() {
+                  _pendingSignatureStrokes = null;
+                  _signatureTargetPage = null;
+                });
+              },
+              onConfirm: (pos, size) => _applySignatureToPage(
+                tab,
+                page.pageNumber,
+                pos,
+                size,
+                Size(rectExternal.width, rectExternal.height),
+              ),
+            ),
         ],
         backgroundColor: isDark
             ? const Color(0xFF0F1012)
