@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'annotations.dart';
 import 'pdf_export_service.dart';
+import 'pdf_tools_service.dart';
 import 'recent_documents.dart';
 import 'recent_documents_view.dart';
 
@@ -13,6 +14,13 @@ void main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
     await pdfrxFlutterInitialize();
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    SystemChrome.setSystemUIOverlayStyle(
+      const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        systemNavigationBarColor: Colors.transparent,
+      ),
+    );
   } catch (_) {}
 
   final List<String> initialFiles = [];
@@ -507,6 +515,167 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
       if (mounted) {
         setState(() => _isLoading = false);
       }
+    }
+  }
+
+  Future<void> _handleToolScan(BuildContext ctx) async {
+    final file = await PdfToolsService.scanDocument(ctx);
+    if (file != null && mounted) {
+      _checkAndOpenFile(file.path);
+      _showSnackBar('Tarama belgesi hazırlandı ve açıldı.');
+    }
+  }
+
+  Future<void> _handleToolImageToPdf(BuildContext ctx) async {
+    final file = await PdfToolsService.convertImagesToPdf(ctx);
+    if (file != null && mounted) {
+      _checkAndOpenFile(file.path);
+      _showSnackBar('Fotoğraflar PDF\'e dönüştürüldü ve açıldı.');
+    }
+  }
+
+  Future<void> _handleToolMergePdf(BuildContext ctx) async {
+    final file = await PdfToolsService.mergePdfFiles(ctx);
+    if (file != null && mounted) {
+      _checkAndOpenFile(file.path);
+      _showSnackBar('PDF belgeleri birleştirildi ve açıldı.');
+    }
+  }
+
+  void _showPdfToolsSheet(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final surfaceColor = isDark ? const Color(0xFF1E2024) : Colors.white;
+
+    Widget buildToolTile({
+      required IconData icon,
+      required Color iconColor,
+      required String title,
+      required String subtitle,
+      required VoidCallback onTap,
+    }) {
+      return ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        leading: Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: iconColor.withValues(alpha: 0.15),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(icon, color: iconColor, size: 24),
+        ),
+        title: Text(
+          title,
+          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+        ),
+        subtitle: Text(
+          subtitle,
+          style: TextStyle(
+            fontSize: 12,
+            color: isDark ? Colors.grey.shade400 : Colors.grey.shade600,
+          ),
+        ),
+        trailing: const Icon(Icons.chevron_right_rounded, size: 20),
+        onTap: onTap,
+      );
+    }
+
+    final sheetContent = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: const Color(0xFF3B82F6).withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(Icons.auto_awesome_rounded, color: Color(0xFF3B82F6), size: 20),
+            ),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'PDF Araçları',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                  SizedBox(height: 2),
+                  Text(
+                    '%100 Cihazınızda, Güvenli ve İnternetsiz',
+                    style: TextStyle(fontSize: 12, color: Colors.grey),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        const Divider(height: 1),
+        const SizedBox(height: 8),
+        buildToolTile(
+          icon: Icons.camera_alt_rounded,
+          iconColor: Colors.purpleAccent,
+          title: 'Belge Tara',
+          subtitle: 'Kamera ile otomatik kenar kırpmalı akıllı tarama',
+          onTap: () {
+            Navigator.pop(context);
+            _handleToolScan(context);
+          },
+        ),
+        buildToolTile(
+          icon: Icons.photo_library_rounded,
+          iconColor: Colors.blueAccent,
+          title: 'Fotoğraflardan PDF Yap',
+          subtitle: 'Galeriden fotoğrafları seçip tek bir PDF\'e dönüştürün',
+          onTap: () {
+            Navigator.pop(context);
+            _handleToolImageToPdf(context);
+          },
+        ),
+        buildToolTile(
+          icon: Icons.call_merge_rounded,
+          iconColor: Colors.amber.shade800,
+          title: 'PDF\'leri Birleştir',
+          subtitle: 'Birden fazla PDF belgesini tek bir dosyada birleştirin',
+          onTap: () {
+            Navigator.pop(context);
+            _handleToolMergePdf(context);
+          },
+        ),
+        const SizedBox(height: 12),
+      ],
+    );
+
+    if (_isMobile) {
+      showModalBottomSheet(
+        context: context,
+        backgroundColor: surfaceColor,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        builder: (ctx) => Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+          child: sheetContent,
+        ),
+      );
+    } else {
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: surfaceColor,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          contentPadding: const EdgeInsets.all(24),
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: sheetContent,
+          ),
+        ),
+      );
     }
   }
 
@@ -2325,6 +2494,14 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
             tooltip: 'Belgede Ara ($_modKey + F)',
             onPressed: _toggleSearch,
           ),
+          const SizedBox(width: 4),
+
+          // PDF Tools
+          IconButton(
+            icon: const Icon(Icons.auto_awesome_rounded, size: 19),
+            tooltip: 'PDF Araçları (Tarama, Görselden PDF, Birleştir)',
+            onPressed: () => _showPdfToolsSheet(context),
+          ),
 
           const SizedBox(width: 4),
           Container(height: 18, width: 1, color: borderColor),
@@ -2714,6 +2891,18 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
           ],
         ),
         actions: [
+          OutlinedButton.icon(
+            onPressed: () => _showPdfToolsSheet(context),
+            icon: const Icon(Icons.auto_awesome_rounded, size: 17),
+            label: const Text('PDF Araçları'),
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
           FilledButton.tonalIcon(
             onPressed: _isLoading ? null : _pickAndOpenFile,
             icon: const Icon(Icons.file_open_rounded, size: 18),
@@ -2787,6 +2976,11 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
           ],
         ),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.auto_awesome_rounded, size: 22),
+            tooltip: 'PDF Araçları',
+            onPressed: () => _showPdfToolsSheet(context),
+          ),
           IconButton(
             icon: Icon(
               isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
@@ -2884,6 +3078,9 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
               case 'rotate_cw':
                 _rotateActiveDocumentCW();
                 break;
+              case 'pdf_tools':
+                _showPdfToolsSheet(context);
+                break;
               case 'night_mode':
                 _toggleNightMode();
                 break;
@@ -2951,6 +3148,16 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
                     Icon(Icons.rotate_right_rounded, size: 18),
                     SizedBox(width: 10),
                     Text('90° Sağa Döndür'),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: 'pdf_tools',
+                child: Row(
+                  children: [
+                    Icon(Icons.auto_awesome_rounded, size: 18, color: Theme.of(context).colorScheme.primary),
+                    const SizedBox(width: 10),
+                    const Text('PDF Araçları...'),
                   ],
                 ),
               ),
@@ -3196,6 +3403,47 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
+                  ),
+                  const SizedBox(height: 22),
+                  Row(
+                    children: [
+                      Expanded(child: Divider(color: borderColor)),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: Text(
+                          'veya PDF Araçları',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            color: isDark ? Colors.grey.shade400 : Colors.grey.shade600,
+                          ),
+                        ),
+                      ),
+                      Expanded(child: Divider(color: borderColor)),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.center,
+                    children: [
+                      ActionChip(
+                        avatar: const Icon(Icons.camera_alt_rounded, size: 16, color: Colors.purpleAccent),
+                        label: const Text('Belge Tara'),
+                        onPressed: () => _handleToolScan(context),
+                      ),
+                      ActionChip(
+                        avatar: const Icon(Icons.photo_library_rounded, size: 16, color: Colors.blueAccent),
+                        label: const Text('Fotoğraftan PDF'),
+                        onPressed: () => _handleToolImageToPdf(context),
+                      ),
+                      ActionChip(
+                        avatar: Icon(Icons.call_merge_rounded, size: 16, color: Colors.amber.shade800),
+                        label: const Text('PDF Birleştir'),
+                        onPressed: () => _handleToolMergePdf(context),
+                      ),
+                    ],
                   ),
                   if (!_isMobile) ...[
                     const SizedBox(height: 28),

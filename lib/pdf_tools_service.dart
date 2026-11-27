@@ -1,0 +1,333 @@
+import 'dart:io';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:google_mlkit_document_scanner/google_mlkit_document_scanner.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:pdf/pdf.dart' as p;
+import 'package:pdf/widgets.dart' as pw;
+import 'package:pdfrx/pdfrx.dart' as rx;
+
+class PdfToolsService {
+  /// 1. Belge Tarama (WhatsApp / Google Drive benzeri akıllı kamera tarayıcısı)
+  static Future<File?> scanDocument(BuildContext context) async {
+    if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
+      try {
+        final scanner = DocumentScanner(
+          options: DocumentScannerOptions(
+            documentFormats: {DocumentFormat.pdf, DocumentFormat.jpeg},
+            pageLimit: 100,
+            mode: ScannerMode.full,
+            isGalleryImport: true,
+          ),
+        );
+
+        final result = await scanner.scanDocument();
+
+        // 1. Eğer doğrudan PDF üretildiyse
+        if (result.pdf != null && result.pdf!.uri.isNotEmpty) {
+          final uri = Uri.parse(result.pdf!.uri);
+          final sourcePath = uri.isScheme('file') ? uri.toFilePath() : uri.path;
+          final sourceFile = File(sourcePath);
+          if (sourceFile.existsSync()) {
+            final appDir = await getApplicationDocumentsDirectory();
+            final timestamp = DateTime.now().millisecondsSinceEpoch;
+            final targetPath = '${appDir.path}/Tarama_$timestamp.pdf';
+            final targetFile = await sourceFile.copy(targetPath);
+            return targetFile;
+          }
+        }
+
+        // 2. Eğer resim listesi döndüyse, bu resimleri temiz bir PDF'e dönüştür
+        if (result.images != null && result.images!.isNotEmpty) {
+          return await _createPdfFromImagePaths(result.images!, 'Tarama');
+        }
+
+        return null;
+      } catch (e) {
+        debugPrint('Belge tarama hatası: $e');
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Tarama başlatılamadı veya iptal edildi: $e'),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+        return null;
+      }
+    } else {
+      // Masaüstü platformları için bilgilendirme
+      if (context.mounted) {
+        showDialog(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            title: const Row(
+              children: [
+                Icon(Icons.camera_alt_rounded, color: Colors.blueAccent),
+                SizedBox(width: 8),
+                Text('Kamera ile Tarama'),
+              ],
+            ),
+            content: const Text(
+              'Kamera ile otomatik kenar algılamalı belge tarama özelliği mobil cihazlar (Android & iOS) için optimize edilmiştir.\n\nMasaüstünde elinizdeki taranmış veya çekilmiş fotoğrafları PDF yapmak için "Fotoğrafları PDF Yap" aracını kullanabilirsiniz.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Anladım'),
+              ),
+              FilledButton.icon(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  convertImagesToPdf(context);
+                },
+                icon: const Icon(Icons.photo_library_rounded, size: 18),
+                label: const Text('Fotoğraf Seç'),
+              ),
+            ],
+          ),
+        );
+      }
+      return null;
+    }
+  }
+
+  /// 2. Galerideki Görselleri PDF'e Dönüştürme (Image ➔ PDF)
+  static Future<File?> convertImagesToPdf(BuildContext context) async {
+    try {
+      final files = await FilePicker.pickFiles(
+        type: FileType.image,
+        dialogTitle: 'PDF Yapılacak Fotoğrafları Seçin',
+      );
+
+      if (files.isEmpty) return null;
+
+      final paths = files
+          .map((f) => f.path)
+          .whereType<String>()
+          .where((p) => p.isNotEmpty && File(p).existsSync())
+          .toList();
+
+      if (paths.isEmpty) return null;
+
+      if (!context.mounted) return null;
+
+      // İlerleme göstergesi
+      StateSetter? dialogSetState;
+      int processedCount = 0;
+      final total = paths.length;
+
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => StatefulBuilder(
+          builder: (context, setDialogState) {
+            dialogSetState = setDialogState;
+            return AlertDialog(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(height: 8),
+                  const CircularProgressIndicator(),
+                  const SizedBox(height: 18),
+                  const Text(
+                    'Fotoğraflar PDF\'e Dönüştürülüyor...',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '$processedCount / $total fotoğraf işlendi',
+                    style: const TextStyle(fontSize: 13, color: Colors.grey),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      );
+
+      final pdfDoc = pw.Document();
+
+      for (int i = 0; i < paths.length; i++) {
+        final path = paths[i];
+        final bytes = await File(path).readAsBytes();
+        final image = pw.MemoryImage(bytes);
+
+        pdfDoc.addPage(
+          pw.Page(
+            pageFormat: p.PdfPageFormat.a4,
+            margin: const pw.EdgeInsets.all(20),
+            build: (pw.Context ctx) {
+              return pw.Center(
+                child: pw.Image(image, fit: pw.BoxFit.contain),
+              );
+            },
+          ),
+        );
+
+        processedCount = i + 1;
+        dialogSetState?.call(() {});
+      }
+
+      final pdfBytes = await pdfDoc.save();
+
+      if (context.mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
+      }
+
+      final appDir = await getApplicationDocumentsDirectory();
+      final timestamp = DateTime.now().millisecondsSinceEpoch;
+      final targetFile = File('${appDir.path}/Gorseller_$timestamp.pdf');
+      await targetFile.writeAsBytes(pdfBytes);
+
+      return targetFile;
+    } catch (e) {
+      if (context.mounted) {
+        try {
+          Navigator.of(context, rootNavigator: true).pop();
+        } catch (_) {}
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Dönüştürme başarısız oldu: $e'), behavior: SnackBarBehavior.floating),
+        );
+      }
+      return null;
+    }
+  }
+
+  /// 3. PDF Birleştirme (Merge PDF)
+  static Future<File?> mergePdfFiles(BuildContext context) async {
+    try {
+      final files = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['pdf'],
+        dialogTitle: 'Birleştirilecek PDF Dosyalarını Seçin (En az 2 dosya)',
+      );
+
+      if (files.length < 2) {
+        if (files.length == 1 && context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Birleştirme için lütfen en az 2 PDF dosyası seçin.'),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+        return null;
+      }
+
+      final validPaths = files
+          .map((f) => f.path)
+          .whereType<String>()
+          .where((p) => p.isNotEmpty && File(p).existsSync())
+          .toList();
+
+      if (validPaths.length < 2) return null;
+
+      if (!context.mounted) return null;
+
+      // İlerleme dialogu
+      StateSetter? dialogSetState;
+      int currentDoc = 0;
+      final totalDocs = validPaths.length;
+
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => StatefulBuilder(
+          builder: (context, setDialogState) {
+            dialogSetState = setDialogState;
+            return AlertDialog(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(height: 8),
+                  const CircularProgressIndicator(),
+                  const SizedBox(height: 18),
+                  const Text(
+                    'PDF Belgeleri Birleştiriliyor...',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '$currentDoc / $totalDocs belge aktarılıyor',
+                    style: const TextStyle(fontSize: 13, color: Colors.grey),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      );
+
+      // pdfrx üzerinden yeni belge oluştur
+      final timestamp = DateTime.now().millisecondsSinceEpoch;
+      final combinedDoc = await rx.PdfDocument.createNew(sourceName: 'Birlesmis_$timestamp.pdf');
+      final allPages = <rx.PdfPage>[];
+
+      for (int i = 0; i < validPaths.length; i++) {
+        final path = validPaths[i];
+        final doc = await rx.PdfDocument.openFile(path);
+        allPages.addAll(doc.pages);
+        currentDoc = i + 1;
+        dialogSetState?.call(() {});
+      }
+
+      combinedDoc.pages = allPages;
+      final mergedBytes = await combinedDoc.encodePdf();
+
+      if (context.mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
+      }
+
+      final appDir = await getApplicationDocumentsDirectory();
+      final targetFile = File('${appDir.path}/Birlesmis_$timestamp.pdf');
+      await targetFile.writeAsBytes(mergedBytes);
+
+      return targetFile;
+    } catch (e) {
+      if (context.mounted) {
+        try {
+          Navigator.of(context, rootNavigator: true).pop();
+        } catch (_) {}
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Birleştirme başarısız oldu: $e'), behavior: SnackBarBehavior.floating),
+        );
+      }
+      return null;
+    }
+  }
+
+  /// Yardımcı: Resim yollarından otomatik PDF üretme
+  static Future<File?> _createPdfFromImagePaths(List<String> imagePaths, String prefix) async {
+    try {
+      final pdfDoc = pw.Document();
+      for (final pth in imagePaths) {
+        final file = File(pth);
+        if (!file.existsSync()) continue;
+        final bytes = await file.readAsBytes();
+        final image = pw.MemoryImage(bytes);
+        pdfDoc.addPage(
+          pw.Page(
+            pageFormat: p.PdfPageFormat.a4,
+            margin: const pw.EdgeInsets.all(16),
+            build: (pw.Context ctx) => pw.Center(child: pw.Image(image, fit: pw.BoxFit.contain)),
+          ),
+        );
+      }
+
+      final bytes = await pdfDoc.save();
+      final appDir = await getApplicationDocumentsDirectory();
+      final timestamp = DateTime.now().millisecondsSinceEpoch;
+      final targetFile = File('${appDir.path}/${prefix}_$timestamp.pdf');
+      await targetFile.writeAsBytes(bytes);
+      return targetFile;
+    } catch (e) {
+      debugPrint('Resimlerden PDF üretme hatası: $e');
+      return null;
+    }
+  }
+}
