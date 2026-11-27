@@ -540,8 +540,10 @@ class _MovableSignatureOverlayState extends State<MovableSignatureOverlay> {
   void initState() {
     super.initState();
     // Varsayılan olarak sayfanın sağ alt bölümüne yerleştir (imza alanları genellikle oradadır)
-    _left = (widget.pageSize.width * 0.55).clamp(10.0, widget.pageSize.width - 160.0);
-    _top = (widget.pageSize.height * 0.75).clamp(10.0, widget.pageSize.height - 80.0);
+    final maxLeft = (widget.pageSize.width - 160.0) > 0 ? widget.pageSize.width - 160.0 : 0.0;
+    _left = (widget.pageSize.width * 0.55).clamp(0.0, maxLeft);
+    final maxTop = (widget.pageSize.height - 80.0) > 0 ? widget.pageSize.height - 80.0 : 0.0;
+    _top = (widget.pageSize.height * 0.75).clamp(0.0, maxTop);
   }
 
   @override
@@ -552,95 +554,118 @@ class _MovableSignatureOverlayState extends State<MovableSignatureOverlay> {
       child: GestureDetector(
         onPanUpdate: (details) {
           setState(() {
-            _left = (_left + details.delta.dx).clamp(0.0, widget.pageSize.width - _width);
-            _top = (_top + details.delta.dy).clamp(0.0, widget.pageSize.height - _height);
+            final maxLeft = (widget.pageSize.width - _width) > 0 ? widget.pageSize.width - _width : 0.0;
+            final maxTop = (widget.pageSize.height - (_height + 28)) > 0 ? widget.pageSize.height - (_height + 28) : 0.0;
+            _left = (_left + details.delta.dx).clamp(0.0, maxLeft);
+            _top = (_top + details.delta.dy).clamp(0.0, maxTop);
           });
         },
         child: Container(
           width: _width,
-          height: _height,
+          height: _height + 28,
           decoration: BoxDecoration(
             color: const Color(0xFF7C3AED).withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(10),
             border: Border.all(
               color: const Color(0xFF7C3AED),
               width: 1.5,
             ),
           ),
-          child: Stack(
-            clipBehavior: Clip.none,
+          child: Column(
             children: [
-              // İmza Önizleme Çizimi
-              Positioned.fill(
-                child: Padding(
-                  padding: const EdgeInsets.all(6),
-                  child: CustomPaint(
-                    painter: _NormalizedSignaturePainter(
-                      strokes: widget.strokes,
+              // Üst Eylem Çubuğu
+              Container(
+                height: 28,
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                decoration: const BoxDecoration(
+                  color: Color(0xFF7C3AED),
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(8)),
+                ),
+                child: Row(
+                  children: [
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: widget.onCancel,
+                      child: Container(
+                        padding: const EdgeInsets.all(3),
+                        decoration: const BoxDecoration(
+                          color: Colors.redAccent,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.close_rounded, size: 13, color: Colors.white),
+                      ),
                     ),
-                  ),
+                    const SizedBox(width: 4),
+                    const Expanded(
+                      child: Text(
+                        'İmzayı Konumlandır',
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => widget.onConfirm(Offset(_left, _top + 28), Size(_width, _height)),
+                      child: Container(
+                        padding: const EdgeInsets.all(3),
+                        decoration: const BoxDecoration(
+                          color: Color(0xFF10B981),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.check_rounded, size: 13, color: Colors.white),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-
-              // Sol Üst: Sil / İptal Butonu
-              Positioned(
-                left: -12,
-                top: -12,
-                child: GestureDetector(
-                  onTap: widget.onCancel,
-                  child: Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: const BoxDecoration(
-                      color: Colors.redAccent,
-                      shape: BoxShape.circle,
+              // İmza Çizim Alanı & Boyutlandırma Tutamacı
+              Expanded(
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: Padding(
+                        padding: const EdgeInsets.all(6),
+                        child: CustomPaint(
+                          painter: _NormalizedSignaturePainter(
+                            strokes: widget.strokes,
+                          ),
+                        ),
+                      ),
                     ),
-                    child: const Icon(Icons.close_rounded, size: 14, color: Colors.white),
-                  ),
-                ),
-              ),
-
-              // Sağ Üst: Onayla / İmzayı Sabitle Butonu
-              Positioned(
-                right: -12,
-                top: -12,
-                child: GestureDetector(
-                  onTap: () => widget.onConfirm(Offset(_left, _top), Size(_width, _height)),
-                  child: Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: const BoxDecoration(
-                      color: Color(0xFF10B981),
-                      shape: BoxShape.circle,
+                    Positioned(
+                      right: 2,
+                      bottom: 2,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onPanUpdate: (details) {
+                          setState(() {
+                            final newWidth = (_width + details.delta.dx).clamp(80.0, 320.0);
+                            _width = newWidth;
+                            _height = newWidth / 2.3;
+                          });
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF7C3AED).withValues(alpha: 0.8),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: const Icon(
+                            Icons.aspect_ratio_rounded,
+                            size: 14,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
                     ),
-                    child: const Icon(Icons.check_rounded, size: 14, color: Colors.white),
-                  ),
-                ),
-              ),
-
-              // Sağ Alt: Boyutlandırma Tutamacı (Resize Handle)
-              Positioned(
-                right: -8,
-                bottom: -8,
-                child: GestureDetector(
-                  onPanUpdate: (details) {
-                    setState(() {
-                      final newWidth = (_width + details.delta.dx).clamp(80.0, 320.0);
-                      // En boy oranını koru (~2.3 : 1)
-                      _width = newWidth;
-                      _height = newWidth / 2.3;
-                    });
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: const BoxDecoration(
-                      color: Color(0xFF7C3AED),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.aspect_ratio_rounded,
-                      size: 14,
-                      color: Colors.white,
-                    ),
-                  ),
+                  ],
                 ),
               ),
             ],
