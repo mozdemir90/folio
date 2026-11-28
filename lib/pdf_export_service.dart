@@ -34,8 +34,8 @@ class PdfExportService {
       final pdfImage = await page.render(
         width: targetWidth,
         height: targetHeight,
-        fullWidth: page.width,
-        fullHeight: page.height,
+        fullWidth: targetWidth.toDouble(),
+        fullHeight: targetHeight.toDouble(),
         backgroundColor: 0xFFFFFFFF,
       );
 
