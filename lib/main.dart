@@ -1,12 +1,13 @@
-import 'dart:io';
 import 'dart:math' as math;
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'annotations.dart';
 import 'pdf_export_service.dart';
 import 'pdf_tools_service.dart';
+import 'platform_storage.dart';
 import 'recent_documents.dart';
 import 'recent_documents_view.dart';
 import 'signature_service.dart';
@@ -15,20 +16,24 @@ void main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
     await pdfrxFlutterInitialize();
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-    SystemChrome.setSystemUIOverlayStyle(
-      const SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        systemNavigationBarColor: Colors.transparent,
-      ),
-    );
+    if (!kIsWeb) {
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+      SystemChrome.setSystemUIOverlayStyle(
+        const SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          systemNavigationBarColor: Colors.transparent,
+        ),
+      );
+    }
   } catch (_) {}
 
   final List<String> initialFiles = [];
-  for (final arg in args) {
-    final candidate = arg.replaceAll('"', '').trim();
-    if (candidate.isNotEmpty && File(candidate).existsSync()) {
-      initialFiles.add(candidate);
+  if (!kIsWeb) {
+    for (final arg in args) {
+      final candidate = arg.replaceAll('"', '').trim();
+      if (candidate.isNotEmpty && fileExistsSync(candidate)) {
+        initialFiles.add(candidate);
+      }
     }
   }
 
@@ -118,6 +123,7 @@ class PdfTab {
   final String id;
   String filePath;
   String fileName;
+  Uint8List? fileBytes;
   final PdfViewerController controller;
   PdfDocumentRef? documentRef;
   PdfTextSearcher? textSearcher;
@@ -138,6 +144,7 @@ class PdfTab {
     required this.id,
     required this.filePath,
     required this.fileName,
+    this.fileBytes,
     required this.controller,
     this.documentRef,
     this.textSearcher,
@@ -194,8 +201,8 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
   final ScrollController _thumbnailScrollController = ScrollController();
   static const MethodChannel _openFileChannel = MethodChannel('folio/open_file');
 
-  bool get _isMobile => Platform.isAndroid || Platform.isIOS;
-  String get _modKey => Platform.isMacOS ? '⌘' : 'Ctrl';
+  bool get _isMobile => isMobilePlatform;
+  String get _modKey => isMacOsPlatform ? '⌘' : 'Ctrl';
 
   List<RecentDocument> _recentDocuments = [];
   AnnotationTool _activeAnnotationTool = AnnotationTool.none;
@@ -397,11 +404,7 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
   }
 
   void _logDebug(String msg) {
-    try {
-      final logDir = Directory.systemTemp.path;
-      final f = File('$logDir/folio_debug.log');
-      f.writeAsStringSync('${DateTime.now()} [Dart]: $msg\n', mode: FileMode.append);
-    } catch (_) {}
+    appendDebugLog(msg);
   }
 
   void _initOpenFileChannel() {
@@ -506,7 +509,10 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
         // Dosya seçici aktivitesinin kapanıp ekran boyutunun oturması için kısa gecikme
         await Future.delayed(const Duration(milliseconds: 100));
         for (final file in files) {
-          if (file.path != null) {
+          if (kIsWeb) {
+            final bytes = await file.readAsBytes();
+            _openBytes(bytes, file.name);
+          } else if (file.path != null) {
             _checkAndOpenFile(file.path!);
           }
         }
@@ -528,10 +534,18 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
     }
   }
 
+  void _openToolResult(PdfToolResult result) {
+    if (!kIsWeb && result.filePath != null) {
+      _checkAndOpenFile(result.filePath!);
+    } else {
+      _openBytes(result.bytes, result.fileName);
+    }
+  }
+
   Future<void> _handleToolScan(BuildContext ctx) async {
-    final file = await PdfToolsService.scanDocument(ctx);
-    if (file != null && mounted) {
-      _checkAndOpenFile(file.path);
+    final result = await PdfToolsService.scanDocument(ctx);
+    if (result != null && mounted) {
+      _openToolResult(result);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -549,9 +563,9 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
   }
 
   Future<void> _handleToolImageToPdf(BuildContext ctx) async {
-    final file = await PdfToolsService.convertImagesToPdf(ctx);
-    if (file != null && mounted) {
-      _checkAndOpenFile(file.path);
+    final result = await PdfToolsService.convertImagesToPdf(ctx);
+    if (result != null && mounted) {
+      _openToolResult(result);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -569,9 +583,9 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
   }
 
   Future<void> _handleToolMergePdf(BuildContext ctx) async {
-    final file = await PdfToolsService.mergePdfFiles(ctx);
-    if (file != null && mounted) {
-      _checkAndOpenFile(file.path);
+    final result = await PdfToolsService.mergePdfFiles(ctx);
+    if (result != null && mounted) {
+      _openToolResult(result);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -594,8 +608,17 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
       allowedExtensions: ['pdf'],
       dialogTitle: 'İmzalanacak PDF Belgesini Seçin',
     );
-    if (files.isNotEmpty && files.first.path != null && mounted) {
-      _checkAndOpenFile(files.first.path!);
+    if (files.isNotEmpty && mounted) {
+      final first = files.first;
+      if (kIsWeb) {
+        final bytes = await first.readAsBytes();
+        if (!mounted) return;
+        _openBytes(bytes, first.name);
+      } else if (first.path != null) {
+        _checkAndOpenFile(first.path!);
+      } else {
+        return;
+      }
       Future.delayed(const Duration(milliseconds: 650), () {
         if (mounted && _activeTab != null) {
           _startSignatureFlow();
@@ -828,7 +851,7 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
     }
   }
 
-  void _checkAndOpenFile(String rawPath) {
+  Future<void> _checkAndOpenFile(String rawPath) async {
     var path = rawPath.trim();
     if (path.startsWith('file://')) {
       final uri = Uri.tryParse(path);
@@ -843,22 +866,17 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
     if (path.isEmpty) return;
     _logDebug('_checkAndOpenFile called for: $path');
 
-    try {
-      final f = File(path);
-      if (f.existsSync() && f.lengthSync() > 5) {
-        final raf = f.openSync(mode: FileMode.read);
-        try {
-          final header = String.fromCharCodes(raf.readSync(5));
-          if (!header.startsWith('%PDF-')) {
-            _showInvalidFormatDialog(path);
-            return;
-          }
-        } finally {
-          raf.closeSync();
+    if (!kIsWeb && fileExistsSync(path)) {
+      final bytes = await readFileBytes(path);
+      if (bytes != null && bytes.length > 5) {
+        final header = String.fromCharCodes(bytes.sublist(0, 5));
+        if (!header.startsWith('%PDF-')) {
+          if (mounted) _showInvalidFormatDialog(path);
+          return;
         }
       }
-    } catch (_) {}
-    _openFile(path);
+    }
+    if (mounted) _openFile(path);
   }
 
   void _showInvalidFormatDialog(String path) {
@@ -910,6 +928,55 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
         ],
       ),
     );
+  }
+
+  void _openBytes(Uint8List bytes, String fileName) {
+    if (bytes.length > 5) {
+      final header = String.fromCharCodes(bytes.sublist(0, 5));
+      if (!header.startsWith('%PDF-')) {
+        _showInvalidFormatDialog(fileName);
+        return;
+      }
+    }
+
+    final virtualPath = 'web://$fileName';
+    final existingIndex = _tabs.indexWhere((t) => t.filePath == virtualPath);
+    if (existingIndex != -1) {
+      setState(() {
+        _activeTabIndex = existingIndex;
+      });
+      return;
+    }
+
+    final controller = PdfViewerController();
+    final tab = PdfTab(
+      id: '${DateTime.now().microsecondsSinceEpoch}_${fileName.hashCode}',
+      filePath: virtualPath,
+      fileName: fileName,
+      fileBytes: bytes,
+      controller: controller,
+    );
+
+    tab.documentRef = PdfDocumentRefData(
+      bytes,
+      sourceName: fileName,
+      passwordProvider: () => _promptDocumentPassword(tab),
+    );
+
+    controller.addListener(() => _onTabControllerUpdate(tab));
+
+    setState(() {
+      _tabs.add(tab);
+      _activeTabIndex = _tabs.length - 1;
+    });
+
+    AnnotationStorageService.loadAnnotations(virtualPath).then((saved) {
+      if (saved.isNotEmpty && mounted) {
+        setState(() {
+          tab.annotations = saved;
+        });
+      }
+    });
   }
 
   void _openFile(String path) {
@@ -1525,7 +1592,7 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
   }
 
   String _getFileName(String path) {
-    return path.split(Platform.pathSeparator).last;
+    return path.split(platformPathSeparator).last;
   }
 
   void _showSnackBar(String message, {bool isError = false}) {
@@ -1542,12 +1609,49 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
     );
   }
 
+  Future<Uint8List?> _resolveExportBytes(
+    PdfTab activeTab, {
+    required bool promptAnnotationMode,
+  }) async {
+    final hasAnnotations =
+        activeTab.annotations.values.any((list) => list.isNotEmpty);
+    final isRotated = activeTab.hasRotationChanges;
+
+    if (hasAnnotations && activeTab.document != null) {
+      bool withDrawings = true;
+      if (promptAnnotationMode) {
+        final choice = await _promptExportMode();
+        if (choice == null) return null;
+        withDrawings = choice;
+      }
+      if (withDrawings) {
+        return await _renderAnnotatedBytes(activeTab);
+      }
+    }
+
+    if (isRotated && activeTab.document != null) {
+      return await activeTab.document!.encodePdf();
+    }
+
+    if (activeTab.fileBytes != null && (kIsWeb || !fileExistsSync(activeTab.filePath))) {
+      return activeTab.fileBytes!;
+    }
+    return await readFileBytes(activeTab.filePath);
+  }
+
   Future<void> _shareActiveDocument() async {
     final activeTab = _activeTab;
     if (activeTab == null) return;
     try {
-      final file = File(activeTab.filePath);
-      if (!file.existsSync()) {
+      if (kIsWeb) {
+        final bytes = await _resolveExportBytes(activeTab, promptAnnotationMode: true);
+        if (bytes == null) return;
+        triggerWebDownload(bytes, activeTab.fileName);
+        _showSnackBar('PDF tarayıcıdan indirildi: ${activeTab.fileName}');
+        return;
+      }
+
+      if (!fileExistsSync(activeTab.filePath)) {
         _showSnackBar(
           'Paylaşılacak dosya bulunamadı: ${activeTab.filePath}',
           isError: true,
@@ -1559,42 +1663,13 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
       final hasAnnotations = activeTab.annotations.values.any((list) => list.isNotEmpty);
       final isRotated = activeTab.hasRotationChanges;
 
-      if (hasAnnotations && activeTab.document != null) {
-        final withDrawings = await _promptExportMode();
-        if (withDrawings == null) return;
-        if (withDrawings) {
-          final rendered = await _renderAnnotatedBytes(activeTab);
-          if (rendered != null) {
-            final tempDir = Directory.systemTemp;
-            final targetDir = Directory('${tempDir.path}/shares');
-            if (!targetDir.existsSync()) {
-              targetDir.createSync(recursive: true);
-            }
-            final annotatedFile = File('${targetDir.path}/${activeTab.fileName}');
-            await annotatedFile.writeAsBytes(rendered);
-            sharePath = annotatedFile.path;
-          }
-        } else if (isRotated) {
-          final rotatedBytes = await activeTab.document!.encodePdf();
-          final tempDir = Directory.systemTemp;
-          final targetDir = Directory('${tempDir.path}/shares');
-          if (!targetDir.existsSync()) {
-            targetDir.createSync(recursive: true);
-          }
-          final shareFile = File('${targetDir.path}/${activeTab.fileName}');
-          await shareFile.writeAsBytes(rotatedBytes);
-          sharePath = shareFile.path;
+      if (hasAnnotations || isRotated) {
+        final bytes = await _resolveExportBytes(activeTab, promptAnnotationMode: true);
+        if (bytes == null) return;
+        final tempPath = await writeToTempShares(activeTab.fileName, bytes);
+        if (tempPath != null) {
+          sharePath = tempPath;
         }
-      } else if (isRotated && activeTab.document != null) {
-        final rotatedBytes = await activeTab.document!.encodePdf();
-        final tempDir = Directory.systemTemp;
-        final targetDir = Directory('${tempDir.path}/shares');
-        if (!targetDir.existsSync()) {
-          targetDir.createSync(recursive: true);
-        }
-        final shareFile = File('${targetDir.path}/${activeTab.fileName}');
-        await shareFile.writeAsBytes(rotatedBytes);
-        sharePath = shareFile.path;
       }
 
       await _openFileChannel.invokeMethod('shareFile', {
@@ -1610,8 +1685,12 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
     final activeTab = _activeTab;
     if (activeTab == null) return;
     try {
-      final file = File(activeTab.filePath);
-      if (!file.existsSync()) {
+      if (kIsWeb) {
+        await _saveActiveDocumentAs();
+        return;
+      }
+
+      if (!fileExistsSync(activeTab.filePath)) {
         _showSnackBar(
           'Kaynak dosya bulunamadı: ${activeTab.filePath}',
           isError: true,
@@ -1619,20 +1698,8 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
         return;
       }
 
-      Uint8List bytes;
-      final hasAnnotations =
-          activeTab.annotations.values.any((list) => list.isNotEmpty);
-      final isRotated = activeTab.hasRotationChanges;
-
-      if (hasAnnotations && activeTab.document != null) {
-        final rendered = await _renderAnnotatedBytes(activeTab);
-        if (rendered == null) return;
-        bytes = rendered;
-      } else if (isRotated && activeTab.document != null) {
-        bytes = await activeTab.document!.encodePdf();
-      } else {
-        bytes = await file.readAsBytes();
-      }
+      final bytes = await _resolveExportBytes(activeTab, promptAnnotationMode: false);
+      if (bytes == null) return;
 
       final isInternalTemp = activeTab.filePath.contains('/app_flutter/') ||
           activeTab.filePath.contains('/cache/') ||
@@ -1643,7 +1710,7 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
       if (isInternalTemp) {
         await _saveActiveDocumentAs();
       } else {
-        await file.writeAsBytes(bytes);
+        await writeFileBytes(activeTab.filePath, bytes);
         _showSnackBar('Değişiklikler başarıyla kaydedildi.');
       }
     } catch (e) {
@@ -1655,8 +1722,7 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
     final activeTab = _activeTab;
     if (activeTab == null) return;
     try {
-      final file = File(activeTab.filePath);
-      if (!file.existsSync()) {
+      if (!kIsWeb && !fileExistsSync(activeTab.filePath) && activeTab.fileBytes == null) {
         _showSnackBar(
           'Kaynak dosya bulunamadı: ${activeTab.filePath}',
           isError: true,
@@ -1664,26 +1730,13 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
         return;
       }
 
-      Uint8List bytes;
-      final hasAnnotations = activeTab.annotations.values.any((list) => list.isNotEmpty);
-      final isRotated = activeTab.hasRotationChanges;
+      final bytes = await _resolveExportBytes(activeTab, promptAnnotationMode: true);
+      if (bytes == null) return;
 
-      if (hasAnnotations && activeTab.document != null) {
-        final withDrawings = await _promptExportMode();
-        if (withDrawings == null) return;
-        if (withDrawings) {
-          final rendered = await _renderAnnotatedBytes(activeTab);
-          if (rendered == null) return;
-          bytes = rendered;
-        } else if (isRotated) {
-          bytes = await activeTab.document!.encodePdf();
-        } else {
-          bytes = await file.readAsBytes();
-        }
-      } else if (isRotated && activeTab.document != null) {
-        bytes = await activeTab.document!.encodePdf();
-      } else {
-        bytes = await file.readAsBytes();
+      if (kIsWeb) {
+        triggerWebDownload(bytes, activeTab.fileName);
+        _showSnackBar('Dosya indirildi: ${activeTab.fileName}');
+        return;
       }
 
       final resultUri = await FilePicker.saveFile(
@@ -1709,9 +1762,12 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
   Future<void> _moveActiveDocument() async {
     final activeTab = _activeTab;
     if (activeTab == null) return;
+    if (kIsWeb) {
+      _showSnackBar('Web sürümünde dosya taşıma yerine Farklı Kaydet kullanabilirsiniz.');
+      return;
+    }
     try {
-      final file = File(activeTab.filePath);
-      if (!file.existsSync()) {
+      if (!fileExistsSync(activeTab.filePath)) {
         _showSnackBar('Kaynak dosya bulunamadı: ${activeTab.filePath}', isError: true);
         return;
       }
@@ -1721,24 +1777,22 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
       );
       if (targetDir == null || targetDir.isEmpty) return;
 
-      final targetFile = File('$targetDir${Platform.pathSeparator}${activeTab.fileName}');
-      if (targetFile.path == file.path) {
+      final targetPath = await copyFileToDirectory(
+        activeTab.filePath,
+        targetDir,
+        activeTab.fileName,
+      );
+      if (targetPath == null) return;
+      if (targetPath == activeTab.filePath) {
         _showSnackBar('Dosya zaten bu klasörde bulunuyor.');
         return;
       }
 
-      final bytes = await file.readAsBytes();
-      await targetFile.writeAsBytes(bytes);
-
-      try {
-        await file.delete();
-      } catch (_) {}
-
       setState(() {
-        activeTab.filePath = targetFile.path;
+        activeTab.filePath = targetPath;
       });
 
-      _showSnackBar('Dosya başarıyla taşındı:\n${targetFile.path}');
+      _showSnackBar('Dosya başarıyla taşındı:\n$targetPath');
     } catch (e) {
       _showSnackBar('Dosya taşınamadı: $e', isError: true);
     }
@@ -1747,9 +1801,12 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
   Future<void> _renameActiveDocument() async {
     final activeTab = _activeTab;
     if (activeTab == null) return;
+    if (kIsWeb) {
+      _showSnackBar('Web sürümünde yeniden adlandırma desteklenmiyor.');
+      return;
+    }
 
-    final file = File(activeTab.filePath);
-    if (!file.existsSync()) {
+    if (!fileExistsSync(activeTab.filePath)) {
       _showSnackBar('Kaynak dosya bulunamadı', isError: true);
       return;
     }
@@ -1820,25 +1877,19 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
     final oldPath = activeTab.filePath;
     final sanitized = newBaseName.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
     final newFileName = '$sanitized.pdf';
-    final newPath = '${file.parent.path}${Platform.pathSeparator}$newFileName';
     final savedPage = activeTab.currentPage;
 
     String finalPath = oldPath;
     try {
-      final renamedFile = await file.rename(newPath);
-      finalPath = renamedFile.path;
-    } catch (_) {
-      try {
-        final newFile = File(newPath);
-        await newFile.writeAsBytes(await file.readAsBytes());
-        try {
-          await file.delete();
-        } catch (_) {}
-        finalPath = newFile.path;
-      } catch (err) {
-        _showSnackBar('Yeniden adlandırılamadı: $err', isError: true);
+      final renamed = await renameFileInParent(oldPath, newFileName);
+      if (renamed == null) {
+        _showSnackBar('Yeniden adlandırılamadı', isError: true);
         return;
       }
+      finalPath = renamed;
+    } catch (err) {
+      _showSnackBar('Yeniden adlandırılamadı: $err', isError: true);
+      return;
     }
 
     await AnnotationStorageService.migrateAnnotations(oldPath, finalPath);
@@ -1864,15 +1915,11 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
     final activeTab = _activeTab;
     if (activeTab == null) return;
 
-    int fileSize = 0;
+    int fileSize = activeTab.fileBytes?.length ?? 0;
     DateTime? lastModified;
-    try {
-      final f = File(activeTab.filePath);
-      if (f.existsSync()) {
-        fileSize = f.lengthSync();
-        lastModified = f.lastModifiedSync();
-      }
-    } catch (_) {}
+    if (!kIsWeb && fileExistsSync(activeTab.filePath)) {
+      fileSize = await fileLength(activeTab.filePath);
+    }
 
     String formatBytes(int bytes) {
       if (bytes < 1024) return '$bytes B';
@@ -4080,12 +4127,18 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
   }
 
   Widget _buildPdfViewerForTab(PdfTab tab, bool isDark) {
-    tab.documentRef ??= PdfDocumentRefFile(
-      tab.filePath,
-      passwordProvider: () => _promptDocumentPassword(tab),
-      firstAttemptByEmptyPassword: true,
-      useProgressiveLoading: true,
-    );
+    tab.documentRef ??= tab.fileBytes != null
+        ? PdfDocumentRefData(
+            tab.fileBytes!,
+            sourceName: tab.fileName,
+            passwordProvider: () => _promptDocumentPassword(tab),
+          )
+        : PdfDocumentRefFile(
+            tab.filePath,
+            passwordProvider: () => _promptDocumentPassword(tab),
+            firstAttemptByEmptyPassword: true,
+            useProgressiveLoading: true,
+          );
 
     return PdfViewer(
       tab.documentRef!,
@@ -4228,9 +4281,9 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
             errorMessage =
                 'Bu belge şifre korumalıdır.\nBelgeyi görüntülemek için geçerli şifreyi girmeniz gerekir.';
             errorIcon = Icons.lock_outline_rounded;
-          } else if (error is PathNotFoundException ||
-              error is FileSystemException ||
-              !File(tab.filePath).existsSync()) {
+          } else if (error.toString().contains('PathNotFoundException') ||
+              error.toString().contains('FileSystemException') ||
+              (!kIsWeb && !fileExistsSync(tab.filePath))) {
             errorTitle = 'Dosya Bulunamadı';
             errorMessage =
                 'Seçilen dosya bulunamadı veya taşınmış olabilir.\nLütfen dosyanın cihazınızda var olduğunu kontrol edin.';

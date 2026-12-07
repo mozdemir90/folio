@@ -1,8 +1,7 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:path_provider/path_provider.dart';
+import 'platform_storage.dart';
 
 enum AnnotationTool {
   none,
@@ -60,28 +59,6 @@ class DrawingStroke {
 }
 
 class AnnotationStorageService {
-  static Future<Directory> _getAnnotationsDir() async {
-    try {
-      final dir = await getApplicationSupportDirectory();
-      final target = Directory('${dir.path}/Folio/annotations');
-      if (!await target.exists()) {
-        await target.create(recursive: true);
-      }
-      return target;
-    } catch (_) {
-      final appData = Platform.environment['APPDATA'] ??
-          Platform.environment['LOCALAPPDATA'] ??
-          Platform.environment['HOME'];
-      final baseDir = appData != null
-          ? Directory('$appData/Folio/annotations')
-          : Directory('${Directory.systemTemp.path}/Folio/annotations');
-      if (!baseDir.existsSync()) {
-        baseDir.createSync(recursive: true);
-      }
-      return baseDir;
-    }
-  }
-
   static String _getFileHash(String filePath) {
     int hash = 0;
     for (int i = 0; i < filePath.length; i++) {
@@ -93,25 +70,9 @@ class AnnotationStorageService {
   static Future<Map<int, List<DrawingStroke>>> loadAnnotations(
       String filePath) async {
     try {
-      final dir = await _getAnnotationsDir();
-      final file = File('${dir.path}/${_getFileHash(filePath)}.json');
-      if (!await file.exists()) {
-        // Fallback check in %APPDATA%/Folio/annotations
-        final appData = Platform.environment['APPDATA'];
-        if (appData != null) {
-          final oldFile = File('$appData/Folio/annotations/${_getFileHash(filePath)}.json');
-          if (await oldFile.exists()) {
-            final content = await oldFile.readAsString();
-            if (content.trim().isNotEmpty) {
-              await file.writeAsString(content);
-            }
-          }
-        }
-      }
-      if (!await file.exists()) return {};
-
-      final content = await file.readAsString();
-      if (content.trim().isEmpty) return {};
+      final relPath = 'annotations/${_getFileHash(filePath)}.json';
+      final content = await readAppDataText(relPath);
+      if (content == null || content.trim().isEmpty) return {};
 
       final decoded = jsonDecode(content) as Map<String, dynamic>;
       final Map<int, List<DrawingStroke>> result = {};
@@ -134,8 +95,7 @@ class AnnotationStorageService {
   static Future<void> saveAnnotations(
       String filePath, Map<int, List<DrawingStroke>> annotations) async {
     try {
-      final dir = await _getAnnotationsDir();
-      final file = File('${dir.path}/${_getFileHash(filePath)}.json');
+      final relPath = 'annotations/${_getFileHash(filePath)}.json';
 
       final Map<String, dynamic> encoded = {};
       annotations.forEach((page, strokes) {
@@ -145,25 +105,21 @@ class AnnotationStorageService {
       });
 
       if (encoded.isEmpty) {
-        if (await file.exists()) {
-          await file.delete();
-        }
+        await deleteAppData(relPath);
       } else {
-        await file.writeAsString(jsonEncode(encoded));
+        await writeAppDataText(relPath, jsonEncode(encoded));
       }
     } catch (_) {}
   }
 
   static Future<void> migrateAnnotations(String oldPath, String newPath) async {
     try {
-      final dir = await _getAnnotationsDir();
-      final oldFile = File('${dir.path}/${_getFileHash(oldPath)}.json');
-      if (await oldFile.exists()) {
-        final newFile = File('${dir.path}/${_getFileHash(newPath)}.json');
-        await oldFile.copy(newFile.path);
-        try {
-          await oldFile.delete();
-        } catch (_) {}
+      final oldRelPath = 'annotations/${_getFileHash(oldPath)}.json';
+      final newRelPath = 'annotations/${_getFileHash(newPath)}.json';
+      final content = await readAppDataText(oldRelPath);
+      if (content != null && content.trim().isNotEmpty) {
+        await writeAppDataText(newRelPath, content);
+        await deleteAppData(oldRelPath);
       }
     } catch (_) {}
   }

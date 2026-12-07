@@ -1,6 +1,5 @@
 import 'dart:convert';
-import 'dart:io';
-import 'package:path_provider/path_provider.dart';
+import 'platform_storage.dart';
 
 class RecentDocument {
   final String filePath;
@@ -15,7 +14,7 @@ class RecentDocument {
     required this.fileSize,
   });
 
-  bool get exists => File(filePath).existsSync();
+  bool get exists => fileExistsSync(filePath);
 
   String get formattedSize {
     if (fileSize <= 0) return '';
@@ -53,53 +52,12 @@ class RecentDocument {
 
 class RecentDocumentsService {
   static const int _maxRecents = 25;
-
-  static Future<Directory> _getBaseDir() async {
-    try {
-      final dir = await getApplicationSupportDirectory();
-      final folioDir = Directory('${dir.path}/Folio');
-      if (!await folioDir.exists()) {
-        await folioDir.create(recursive: true);
-      }
-      return folioDir;
-    } catch (_) {
-      final appData = Platform.environment['APPDATA'] ??
-          Platform.environment['LOCALAPPDATA'] ??
-          Platform.environment['HOME'];
-      final baseDir = appData != null
-          ? Directory('$appData/Folio')
-          : Directory('${Directory.systemTemp.path}/Folio');
-      if (!baseDir.existsSync()) {
-        baseDir.createSync(recursive: true);
-      }
-      return baseDir;
-    }
-  }
-
-  static Future<File> _getFile() async {
-    final baseDir = await _getBaseDir();
-    return File('${baseDir.path}/recent_documents.json');
-  }
+  static const String _storageKey = 'recent_documents.json';
 
   static Future<List<RecentDocument>> getRecentDocuments() async {
     try {
-      final file = await _getFile();
-      if (!await file.exists()) {
-        // Fallback check in %APPDATA%/Folio on Windows if exists
-        final appData = Platform.environment['APPDATA'];
-        if (appData != null) {
-          final oldFile = File('$appData/Folio/recent_documents.json');
-          if (await oldFile.exists()) {
-            final content = await oldFile.readAsString();
-            if (content.trim().isNotEmpty) {
-              await file.writeAsString(content);
-            }
-          }
-        }
-      }
-      if (!await file.exists()) return [];
-      final content = await file.readAsString();
-      if (content.trim().isEmpty) return [];
+      final content = await readAppDataText(_storageKey);
+      if (content == null || content.trim().isEmpty) return [];
       final list = jsonDecode(content) as List<dynamic>;
       return list
           .map((item) => RecentDocument.fromJson(item as Map<String, dynamic>))
@@ -113,12 +71,8 @@ class RecentDocumentsService {
   static Future<void> addDocument(String filePath) async {
     try {
       if (filePath.trim().isEmpty) return;
-      final f = File(filePath);
-      if (!await f.exists()) return;
-      int size = 0;
-      try {
-        size = await f.length();
-      } catch (_) {}
+      if (!await fileExists(filePath)) return;
+      final size = await fileLength(filePath);
       if (size <= 0) return;
 
       final separator = filePath.contains(r'\') ? r'\' : '/';
@@ -141,8 +95,10 @@ class RecentDocumentsService {
         docs.removeRange(_maxRecents, docs.length);
       }
 
-      final file = await _getFile();
-      await file.writeAsString(jsonEncode(docs.map((d) => d.toJson()).toList()));
+      await writeAppDataText(
+        _storageKey,
+        jsonEncode(docs.map((d) => d.toJson()).toList()),
+      );
     } catch (_) {}
   }
 
@@ -157,12 +113,10 @@ class RecentDocumentsService {
         (d) => d.filePath.toLowerCase() == oldPath.toLowerCase(),
       );
       if (index != -1) {
-        final f = File(newPath);
         int size = docs[index].fileSize;
-        if (await f.exists()) {
-          try {
-            size = await f.length();
-          } catch (_) {}
+        if (await fileExists(newPath)) {
+          final measured = await fileLength(newPath);
+          if (measured > 0) size = measured;
         }
         docs[index] = RecentDocument(
           filePath: newPath,
@@ -170,8 +124,10 @@ class RecentDocumentsService {
           lastOpened: docs[index].lastOpened,
           fileSize: size,
         );
-        final file = await _getFile();
-        await file.writeAsString(jsonEncode(docs.map((d) => d.toJson()).toList()));
+        await writeAppDataText(
+          _storageKey,
+          jsonEncode(docs.map((d) => d.toJson()).toList()),
+        );
       }
     } catch (_) {}
   }
@@ -180,17 +136,14 @@ class RecentDocumentsService {
     try {
       final docs = await getRecentDocuments();
       docs.removeWhere((d) => d.filePath.toLowerCase() == filePath.toLowerCase());
-      final file = await _getFile();
-      await file.writeAsString(jsonEncode(docs.map((d) => d.toJson()).toList()));
+      await writeAppDataText(
+        _storageKey,
+        jsonEncode(docs.map((d) => d.toJson()).toList()),
+      );
     } catch (_) {}
   }
 
   static Future<void> clearAll() async {
-    try {
-      final file = await _getFile();
-      if (await file.exists()) {
-        await file.delete();
-      }
-    } catch (_) {}
+    await deleteAppData(_storageKey);
   }
 }

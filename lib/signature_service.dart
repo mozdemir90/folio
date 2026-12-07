@@ -1,50 +1,22 @@
 import 'dart:convert';
-import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:path_provider/path_provider.dart';
 import 'annotations.dart';
+import 'platform_storage.dart';
 
 /// 1. Cihazda Güvenli İmza Saklama Servisi (%100 Yerel ve Çevrimdışı)
 class SignatureStorageService {
-  static Future<File> _getSignatureFile() async {
-    try {
-      final dir = await getApplicationSupportDirectory();
-      final targetDir = Directory('${dir.path}/Folio');
-      if (!await targetDir.exists()) {
-        await targetDir.create(recursive: true);
-      }
-      return File('${targetDir.path}/saved_signature.json');
-    } catch (_) {
-      final appData = Platform.environment['APPDATA'] ??
-          Platform.environment['LOCALAPPDATA'] ??
-          Platform.environment['HOME'];
-      final baseDir = appData != null
-          ? Directory('$appData/Folio')
-          : Directory('${Directory.systemTemp.path}/Folio');
-      if (!baseDir.existsSync()) {
-        baseDir.createSync(recursive: true);
-      }
-      return File('${baseDir.path}/saved_signature.json');
-    }
-  }
+  static const String _storageKey = 'saved_signature.json';
 
   /// Kayıtlı imzanın olup olmadığını kontrol eder
   static Future<bool> hasSavedSignature() async {
-    try {
-      final file = await _getSignatureFile();
-      return await file.exists();
-    } catch (_) {
-      return false;
-    }
+    return appDataExists(_storageKey);
   }
 
   /// Kayıtlı imzayı yükler
   static Future<List<DrawingStroke>?> loadSavedSignature() async {
     try {
-      final file = await _getSignatureFile();
-      if (!await file.exists()) return null;
-      final content = await file.readAsString();
-      if (content.trim().isEmpty) return null;
+      final content = await readAppDataText(_storageKey);
+      if (content == null || content.trim().isEmpty) return null;
 
       final decoded = jsonDecode(content) as List<dynamic>;
       return decoded
@@ -58,20 +30,14 @@ class SignatureStorageService {
   /// İmzayı yerel olarak kaydeder
   static Future<void> saveSignature(List<DrawingStroke> strokes) async {
     try {
-      final file = await _getSignatureFile();
       final encoded = strokes.map((s) => s.toJson()).toList();
-      await file.writeAsString(jsonEncode(encoded));
+      await writeAppDataText(_storageKey, jsonEncode(encoded));
     } catch (_) {}
   }
 
   /// Kayıtlı imzayı siler
   static Future<void> clearSavedSignature() async {
-    try {
-      final file = await _getSignatureFile();
-      if (await file.exists()) {
-        await file.delete();
-      }
-    } catch (_) {}
+    await deleteAppData(_storageKey);
   }
 }
 

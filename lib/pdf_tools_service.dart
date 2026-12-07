@@ -1,17 +1,28 @@
-import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_mlkit_document_scanner/google_mlkit_document_scanner.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart' as p;
 import 'package:pdf/widgets.dart' as pw;
 import 'package:pdfrx/pdfrx.dart' as rx;
+import 'platform_storage.dart';
+
+class PdfToolResult {
+  final String? filePath;
+  final String fileName;
+  final Uint8List bytes;
+
+  const PdfToolResult({
+    this.filePath,
+    required this.fileName,
+    required this.bytes,
+  });
+}
 
 class PdfToolsService {
   /// 1. Belge Tarama (WhatsApp / Google Drive benzeri akıllı kamera tarayıcısı)
-  static Future<File?> scanDocument(BuildContext context) async {
-    if (!kIsWeb && Platform.isAndroid) {
+  static Future<PdfToolResult?> scanDocument(BuildContext context) async {
+    if (isAndroidPlatform) {
       DocumentScanner? scanner;
       try {
         scanner = DocumentScanner(
@@ -29,13 +40,18 @@ class PdfToolsService {
         if (result.pdf != null && result.pdf!.uri.isNotEmpty) {
           final uri = Uri.parse(result.pdf!.uri);
           final sourcePath = uri.isScheme('file') ? uri.toFilePath() : uri.path;
-          final sourceFile = File(sourcePath);
-          if (sourceFile.existsSync()) {
-            final appDir = await getApplicationDocumentsDirectory();
+          if (fileExistsSync(sourcePath)) {
             final timestamp = DateTime.now().millisecondsSinceEpoch;
-            final targetPath = '${appDir.path}/Tarama_$timestamp.pdf';
-            final targetFile = await sourceFile.copy(targetPath);
-            return targetFile;
+            final fileName = 'Tarama_$timestamp.pdf';
+            final bytes = await readFileBytes(sourcePath);
+            if (bytes != null) {
+              final targetPath = await copyToAppDocuments(sourcePath, fileName);
+              return PdfToolResult(
+                filePath: targetPath ?? sourcePath,
+                fileName: fileName,
+                bytes: bytes,
+              );
+            }
           }
         }
 
@@ -94,9 +110,9 @@ class PdfToolsService {
         } catch (_) {}
       }
     } else {
-      // iOS ve Masaüstü platformları için bilgilendirme ve fotoğraf seçimi
+      // iOS, Web ve Masaüstü platformları için bilgilendirme ve fotoğraf seçimi
       if (context.mounted) {
-        final isAppleMobile = !kIsWeb && Platform.isIOS;
+        final isAppleMobile = isAppleMobilePlatform;
         showDialog(
           context: context,
           builder: (ctx) => AlertDialog(
@@ -114,7 +130,7 @@ class PdfToolsService {
             content: Text(
               isAppleMobile
                   ? 'Kameranızla çektiğiniz veya galerinizdeki fotoğrafları seçerek saniyeler içinde yüksek kaliteli bir PDF belgesine dönüştürebilirsiniz.'
-                  : 'Masaüstünde elinizdeki taranmış veya çekilmiş fotoğrafları saniyeler içinde PDF belgesine dönüştürebilirsiniz.',
+                  : 'Bilgisayarınızdaki veya tarayıcınızdaki fotoğrafları seçerek saniyeler içinde PDF belgesine dönüştürebilirsiniz.',
             ),
             actions: [
               TextButton(
@@ -138,7 +154,7 @@ class PdfToolsService {
   }
 
   /// 2. Galerideki Görselleri PDF'e Dönüştürme (Image ➔ PDF)
-  static Future<File?> convertImagesToPdf(BuildContext context) async {
+  static Future<PdfToolResult?> convertImagesToPdf(BuildContext context) async {
     try {
       final files = await FilePicker.pickFiles(
         type: FileType.image,
@@ -147,20 +163,28 @@ class PdfToolsService {
 
       if (files.isEmpty) return null;
 
-      final paths = files
-          .map((f) => f.path)
-          .whereType<String>()
-          .where((p) => p.isNotEmpty && File(p).existsSync())
-          .toList();
+      final validImageBytes = <Uint8List>[];
+      for (final f in files) {
+        if (kIsWeb) {
+          final bytes = await f.readAsBytes();
+          if (bytes.isNotEmpty) {
+            validImageBytes.add(bytes);
+          }
+        } else if (f.path != null && f.path!.isNotEmpty && fileExistsSync(f.path!)) {
+          final bytes = await readFileBytes(f.path!);
+          if (bytes != null && bytes.isNotEmpty) {
+            validImageBytes.add(bytes);
+          }
+        }
+      }
 
-      if (paths.isEmpty) return null;
-
+      if (validImageBytes.isEmpty) return null;
       if (!context.mounted) return null;
 
       // İlerleme göstergesi
       StateSetter? dialogSetState;
       int processedCount = 0;
-      final total = paths.length;
+      final total = validImageBytes.length;
 
       showDialog(
         context: context,
@@ -194,10 +218,8 @@ class PdfToolsService {
 
       final pdfDoc = pw.Document();
 
-      for (int i = 0; i < paths.length; i++) {
-        final path = paths[i];
-        final bytes = await File(path).readAsBytes();
-        final image = pw.MemoryImage(bytes);
+      for (int i = 0; i < validImageBytes.length; i++) {
+        final image = pw.MemoryImage(validImageBytes[i]);
 
         pdfDoc.addPage(
           pw.Page(
@@ -221,12 +243,15 @@ class PdfToolsService {
         Navigator.of(context, rootNavigator: true).pop();
       }
 
-      final appDir = await getApplicationDocumentsDirectory();
       final timestamp = DateTime.now().millisecondsSinceEpoch;
-      final targetFile = File('${appDir.path}/Gorseller_$timestamp.pdf');
-      await targetFile.writeAsBytes(pdfBytes);
+      final fileName = 'Gorseller_$timestamp.pdf';
+      final savedPath = await writeToAppDocuments(fileName, pdfBytes);
 
-      return targetFile;
+      return PdfToolResult(
+        filePath: savedPath,
+        fileName: fileName,
+        bytes: pdfBytes,
+      );
     } catch (e) {
       if (context.mounted) {
         try {
@@ -241,7 +266,7 @@ class PdfToolsService {
   }
 
   /// 3. PDF Birleştirme (Merge PDF)
-  static Future<File?> mergePdfFiles(BuildContext context) async {
+  static Future<PdfToolResult?> mergePdfFiles(BuildContext context) async {
     try {
       final files = await FilePicker.pickFiles(
         type: FileType.custom,
@@ -261,20 +286,21 @@ class PdfToolsService {
         return null;
       }
 
-      final validPaths = files
-          .map((f) => f.path)
-          .whereType<String>()
-          .where((p) => p.isNotEmpty && File(p).existsSync())
-          .toList();
+      final validFiles = files.where((f) {
+        if (kIsWeb) return true;
+        if (f.path != null && f.path!.isNotEmpty && fileExistsSync(f.path!)) {
+          return true;
+        }
+        return false;
+      }).toList();
 
-      if (validPaths.length < 2) return null;
-
+      if (validFiles.length < 2) return null;
       if (!context.mounted) return null;
 
       // İlerleme dialogu
       StateSetter? dialogSetState;
       int currentDoc = 0;
-      final totalDocs = validPaths.length;
+      final totalDocs = validFiles.length;
 
       showDialog(
         context: context,
@@ -308,12 +334,19 @@ class PdfToolsService {
 
       // pdfrx üzerinden yeni belge oluştur
       final timestamp = DateTime.now().millisecondsSinceEpoch;
-      final combinedDoc = await rx.PdfDocument.createNew(sourceName: 'Birlesmis_$timestamp.pdf');
+      final fileName = 'Birlesmis_$timestamp.pdf';
+      final combinedDoc = await rx.PdfDocument.createNew(sourceName: fileName);
       final allPages = <rx.PdfPage>[];
 
-      for (int i = 0; i < validPaths.length; i++) {
-        final path = validPaths[i];
-        final doc = await rx.PdfDocument.openFile(path);
+      for (int i = 0; i < validFiles.length; i++) {
+        final f = validFiles[i];
+        final rx.PdfDocument doc;
+        if (kIsWeb) {
+          final bytes = await f.readAsBytes();
+          doc = await rx.PdfDocument.openData(bytes);
+        } else {
+          doc = await rx.PdfDocument.openFile(f.path!);
+        }
         allPages.addAll(doc.pages);
         currentDoc = i + 1;
         dialogSetState?.call(() {});
@@ -326,11 +359,13 @@ class PdfToolsService {
         Navigator.of(context, rootNavigator: true).pop();
       }
 
-      final appDir = await getApplicationDocumentsDirectory();
-      final targetFile = File('${appDir.path}/Birlesmis_$timestamp.pdf');
-      await targetFile.writeAsBytes(mergedBytes);
+      final savedPath = await writeToAppDocuments(fileName, mergedBytes);
 
-      return targetFile;
+      return PdfToolResult(
+        filePath: savedPath,
+        fileName: fileName,
+        bytes: mergedBytes,
+      );
     } catch (e) {
       if (context.mounted) {
         try {
@@ -345,13 +380,13 @@ class PdfToolsService {
   }
 
   /// Yardımcı: Resim yollarından otomatik PDF üretme
-  static Future<File?> _createPdfFromImagePaths(List<String> imagePaths, String prefix) async {
+  static Future<PdfToolResult?> _createPdfFromImagePaths(List<String> imagePaths, String prefix) async {
     try {
       final pdfDoc = pw.Document();
       for (final pth in imagePaths) {
-        final file = File(pth);
-        if (!file.existsSync()) continue;
-        final bytes = await file.readAsBytes();
+        if (!fileExistsSync(pth)) continue;
+        final bytes = await readFileBytes(pth);
+        if (bytes == null) continue;
         final image = pw.MemoryImage(bytes);
         pdfDoc.addPage(
           pw.Page(
@@ -363,13 +398,15 @@ class PdfToolsService {
       }
 
       final bytes = await pdfDoc.save();
-      final appDir = await getApplicationDocumentsDirectory();
       final timestamp = DateTime.now().millisecondsSinceEpoch;
-      final targetFile = File('${appDir.path}/${prefix}_$timestamp.pdf');
-      await targetFile.writeAsBytes(bytes);
-      return targetFile;
-    } catch (e) {
-      debugPrint('Resimlerden PDF üretme hatası: $e');
+      final fileName = '${prefix}_$timestamp.pdf';
+      final savedPath = await writeToAppDocuments(fileName, bytes);
+      return PdfToolResult(
+        filePath: savedPath,
+        fileName: fileName,
+        bytes: bytes,
+      );
+    } catch (_) {
       return null;
     }
   }
