@@ -126,8 +126,13 @@ class PdfTab {
   int totalPages;
   double zoomRatio;
   int rotationDegrees;
+  Map<int, int> pageRotations;
   Map<int, List<DrawingStroke>> annotations;
   List<Map<String, dynamic>> undoHistory;
+
+  bool get hasRotationChanges =>
+      rotationDegrees != 0 ||
+      pageRotations.values.any((deg) => deg % 360 != 0);
 
   PdfTab({
     required this.id,
@@ -141,9 +146,11 @@ class PdfTab {
     this.totalPages = 0,
     this.zoomRatio = 1.0,
     this.rotationDegrees = 0,
+    Map<int, int>? pageRotations,
     Map<int, List<DrawingStroke>>? annotations,
     List<Map<String, dynamic>>? undoHistory,
-  })  : annotations = annotations ?? {},
+  })  : pageRotations = pageRotations ?? {},
+        annotations = annotations ?? {},
         undoHistory = undoHistory ?? [];
 }
 
@@ -1195,6 +1202,42 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
     _rotateActiveDocument(-90);
   }
 
+  void _rotateSinglePage(int pageNumber, int deltaDegrees) {
+    final activeTab = _activeTab;
+    if (activeTab == null) return;
+    final doc = activeTab.document ??
+        (activeTab.controller.isReady ? activeTab.controller.document : null);
+    if (doc == null || doc.pages.isEmpty) {
+      _showSnackBar('Döndürülecek sayfa bulunamadı', isError: true);
+      return;
+    }
+
+    final pageIndex = pageNumber - 1;
+    if (pageIndex < 0 || pageIndex >= doc.pages.length) {
+      _showSnackBar('Geçersiz sayfa numarası', isError: true);
+      return;
+    }
+
+    final isClockwise = deltaDegrees > 0;
+    final currentDeg = activeTab.pageRotations[pageNumber] ?? 0;
+    final newDeg = (currentDeg + deltaDegrees) % 360;
+    activeTab.pageRotations[pageNumber] = newDeg < 0 ? newDeg + 360 : newDeg;
+
+    final updatedPages = List<PdfPage>.from(doc.pages);
+    updatedPages[pageIndex] = isClockwise
+        ? updatedPages[pageIndex].rotatedCW90()
+        : updatedPages[pageIndex].rotatedCCW90();
+    doc.pages = updatedPages;
+
+    _rotateAnnotations(activeTab, isClockwise, pageNumber: pageNumber);
+
+    setState(() {});
+
+    _showSnackBar(
+      'Sayfa $pageNumber 90° ${isClockwise ? 'sağa' : 'sola'} döndürüldü',
+    );
+  }
+
   void _rotateActiveDocument(int deltaDegrees) {
     final activeTab = _activeTab;
     if (activeTab == null) return;
@@ -1216,7 +1259,7 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
 
     setState(() {});
 
-    _showSnackBar('Belge 90° döndürüldü (${activeTab.rotationDegrees}°)');
+    _showSnackBar('Tüm belge 90° döndürüldü (${activeTab.rotationDegrees}°)');
 
     // Automatically re-fit width to guarantee zero overflow in the new orientation
     Future.delayed(const Duration(milliseconds: 150), () {
@@ -1224,10 +1267,14 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
     });
   }
 
-  void _rotateAnnotations(PdfTab tab, bool clockwise) {
+  void _rotateAnnotations(PdfTab tab, bool clockwise, {int? pageNumber}) {
     if (tab.annotations.isEmpty) return;
     final newAnnotations = <int, List<DrawingStroke>>{};
     for (final entry in tab.annotations.entries) {
+      if (pageNumber != null && entry.key != pageNumber) {
+        newAnnotations[entry.key] = entry.value;
+        continue;
+      }
       final rotatedStrokes = <DrawingStroke>[];
       for (final stroke in entry.value) {
         final rotatedPoints = stroke.points.map((pt) {
@@ -1510,7 +1557,7 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
 
       String sharePath = activeTab.filePath;
       final hasAnnotations = activeTab.annotations.values.any((list) => list.isNotEmpty);
-      final isRotated = activeTab.rotationDegrees != 0;
+      final isRotated = activeTab.hasRotationChanges;
 
       if (hasAnnotations && activeTab.document != null) {
         final withDrawings = await _promptExportMode();
@@ -1575,7 +1622,7 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
       Uint8List bytes;
       final hasAnnotations =
           activeTab.annotations.values.any((list) => list.isNotEmpty);
-      final isRotated = activeTab.rotationDegrees != 0;
+      final isRotated = activeTab.hasRotationChanges;
 
       if (hasAnnotations && activeTab.document != null) {
         final rendered = await _renderAnnotatedBytes(activeTab);
@@ -1619,7 +1666,7 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
 
       Uint8List bytes;
       final hasAnnotations = activeTab.annotations.values.any((list) => list.isNotEmpty);
-      final isRotated = activeTab.rotationDegrees != 0;
+      final isRotated = activeTab.hasRotationChanges;
 
       if (hasAnnotations && activeTab.document != null) {
         final withDrawings = await _promptExportMode();
@@ -1917,156 +1964,194 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) {
-        return DraggableScrollableSheet(
-          initialChildSize: 0.6,
-          minChildSize: 0.35,
-          maxChildSize: 0.9,
-          expand: false,
-          builder: (context, scrollController) {
-            return Column(
-              children: [
-                Center(
-                  child: Container(
-                    margin: const EdgeInsets.only(top: 10, bottom: 8),
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Colors.grey.withValues(alpha: 0.4),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.grid_view_rounded, size: 18),
-                      const SizedBox(width: 8),
-                      const Text(
-                        'Sayfalar',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const Spacer(),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
+        return StatefulBuilder(
+          builder: (sheetCtx, setSheetState) {
+            return DraggableScrollableSheet(
+              initialChildSize: 0.6,
+              minChildSize: 0.35,
+              maxChildSize: 0.9,
+              expand: false,
+              builder: (context, scrollController) {
+                return Column(
+                  children: [
+                    Center(
+                      child: Container(
+                        margin: const EdgeInsets.only(top: 10, bottom: 8),
+                        width: 40,
+                        height: 4,
                         decoration: BoxDecoration(
-                          color: isDark
-                              ? const Color(0xFF262930)
-                              : const Color(0xFFE2E8F0),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          '$_currentPage / $_totalPages',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
+                          color: Colors.grey.withValues(alpha: 0.4),
+                          borderRadius: BorderRadius.circular(2),
                         ),
                       ),
-                    ],
-                  ),
-                ),
-                Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: isDark
-                      ? const Color(0xFF2C2F36)
-                      : const Color(0xFFE5E7EB),
-                ),
-                Expanded(
-                  child: GridView.builder(
-                    controller: scrollController,
-                    padding: const EdgeInsets.all(16),
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 3,
-                      childAspectRatio: 0.68,
-                      crossAxisSpacing: 12,
-                      mainAxisSpacing: 12,
                     ),
-                    itemCount: _totalPages,
-                    itemBuilder: (context, index) {
-                      final pageNumber = index + 1;
-                      final isSelected = pageNumber == _currentPage;
-
-                      return InkWell(
-                        onTap: () {
-                          Navigator.pop(ctx);
-                          _pdfController?.goToPage(pageNumber: pageNumber);
-                        },
-                        borderRadius: BorderRadius.circular(10),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: isSelected
-                                  ? Theme.of(context).colorScheme.primary
-                                  : (isDark
-                                      ? const Color(0xFF2E323B)
-                                      : const Color(0xFFE2E8F0)),
-                              width: isSelected ? 2.5 : 1,
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.grid_view_rounded, size: 18),
+                          const SizedBox(width: 8),
+                          const Text(
+                            'Sayfalar',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
                             ),
                           ),
-                          child: Column(
-                            children: [
-                              Expanded(
-                                child: ClipRRect(
-                                  borderRadius: const BorderRadius.vertical(
-                                    top: Radius.circular(8),
-                                  ),
-                                  child: Container(
-                                    color: Colors.white,
-                                    width: double.infinity,
-                                    child: PdfPageView(
-                                      document: _document,
-                                      pageNumber: pageNumber,
-                                      maximumDpi: 80,
+                          const Spacer(),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? const Color(0xFF262930)
+                                  : const Color(0xFFE2E8F0),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              '$_currentPage / $_totalPages',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: isDark
+                          ? const Color(0xFF2C2F36)
+                          : const Color(0xFFE5E7EB),
+                    ),
+                    Expanded(
+                      child: GridView.builder(
+                        controller: scrollController,
+                        padding: const EdgeInsets.all(16),
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 3,
+                          childAspectRatio: 0.68,
+                          crossAxisSpacing: 12,
+                          mainAxisSpacing: 12,
+                        ),
+                        itemCount: _totalPages,
+                        itemBuilder: (context, index) {
+                          final pageNumber = index + 1;
+                          final isSelected = pageNumber == _currentPage;
+                          final pageRot =
+                              _activeTab?.pageRotations[pageNumber] ?? 0;
+                          final docRot = _activeTab?.rotationDegrees ?? 0;
+
+                          return InkWell(
+                            onTap: () {
+                              Navigator.pop(ctx);
+                              _pdfController?.goToPage(pageNumber: pageNumber);
+                            },
+                            borderRadius: BorderRadius.circular(10),
+                            child: Container(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: isSelected
+                                      ? Theme.of(context).colorScheme.primary
+                                      : (isDark
+                                          ? const Color(0xFF2E323B)
+                                          : const Color(0xFFE2E8F0)),
+                                  width: isSelected ? 2.5 : 1,
+                                ),
+                              ),
+                              child: Column(
+                                children: [
+                                  Expanded(
+                                    child: ClipRRect(
+                                      borderRadius: const BorderRadius.vertical(
+                                        top: Radius.circular(8),
+                                      ),
+                                      child: Container(
+                                        color: Colors.white,
+                                        width: double.infinity,
+                                        child: PdfPageView(
+                                          key: ValueKey(
+                                            'sheet_thumb_${pageNumber}_${pageRot}_$docRot',
+                                          ),
+                                          document: _document,
+                                          pageNumber: pageNumber,
+                                          maximumDpi: 80,
+                                        ),
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ),
-                              Container(
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 4),
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  color: isSelected
-                                      ? Theme.of(context)
-                                          .colorScheme
-                                          .primary
-                                          .withValues(alpha: 0.15)
-                                      : Colors.transparent,
-                                  borderRadius: const BorderRadius.vertical(
-                                    bottom: Radius.circular(8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: isSelected
+                                          ? Theme.of(context)
+                                              .colorScheme
+                                              .primary
+                                              .withValues(alpha: 0.15)
+                                          : Colors.transparent,
+                                      borderRadius: const BorderRadius.vertical(
+                                        bottom: Radius.circular(8),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        const SizedBox(width: 22),
+                                        Text(
+                                          '$pageNumber',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: isSelected
+                                                ? FontWeight.bold
+                                                : FontWeight.normal,
+                                            color: isSelected
+                                                ? Theme.of(context)
+                                                    .colorScheme
+                                                    .primary
+                                                : null,
+                                          ),
+                                        ),
+                                        InkWell(
+                                          onTap: () {
+                                            _rotateSinglePage(pageNumber, 90);
+                                            setSheetState(() {});
+                                          },
+                                          borderRadius:
+                                              BorderRadius.circular(6),
+                                          child: Padding(
+                                            padding: const EdgeInsets.all(3),
+                                            child: Icon(
+                                              Icons.rotate_right_rounded,
+                                              size: 16,
+                                              color: isDark
+                                                  ? Colors.grey.shade300
+                                                  : Colors.grey.shade700,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                ),
-                                child: Text(
-                                  '$pageNumber',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: isSelected
-                                        ? FontWeight.bold
-                                        : FontWeight.normal,
-                                    color: isSelected
-                                        ? Theme.of(context).colorScheme.primary
-                                        : null,
-                                  ),
-                                ),
+                                ],
                               ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                );
+              },
             );
           },
         );
@@ -2750,6 +2835,12 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
             tooltip: 'Diğer İşlemler',
             onSelected: (value) {
               switch (value) {
+                case 'rotate_page_cw':
+                  _rotateSinglePage(_currentPage, 90);
+                  break;
+                case 'rotate_page_ccw':
+                  _rotateSinglePage(_currentPage, -90);
+                  break;
                 case 'rotate_cw':
                   _rotateActiveDocumentCW();
                   break;
@@ -2769,12 +2860,33 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
             },
             itemBuilder: (context) => [
               const PopupMenuItem(
+                value: 'rotate_page_cw',
+                child: Row(
+                  children: [
+                    Icon(Icons.rotate_90_degrees_cw_rounded, size: 18),
+                    SizedBox(width: 8),
+                    Text('Bu Sayfayı 90° Sağa Döndür'),
+                  ],
+                ),
+              ),
+              const PopupMenuItem(
+                value: 'rotate_page_ccw',
+                child: Row(
+                  children: [
+                    Icon(Icons.rotate_90_degrees_ccw_rounded, size: 18),
+                    SizedBox(width: 8),
+                    Text('Bu Sayfayı 90° Sola Döndür'),
+                  ],
+                ),
+              ),
+              const PopupMenuDivider(),
+              const PopupMenuItem(
                 value: 'rotate_cw',
                 child: Row(
                   children: [
                     Icon(Icons.rotate_right_rounded, size: 18),
                     SizedBox(width: 8),
-                    Text('90° Sağa Döndür'),
+                    Text('Tüm Belgeyi 90° Sağa Döndür'),
                   ],
                 ),
               ),
@@ -2784,7 +2896,7 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
                   children: [
                     Icon(Icons.rotate_left_rounded, size: 18),
                     SizedBox(width: 8),
-                    Text('90° Sola Döndür'),
+                    Text('Tüm Belgeyi 90° Sola Döndür'),
                   ],
                 ),
               ),
@@ -3293,6 +3405,9 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
               case 'thumbnails':
                 _showThumbnailsBottomSheet(context);
                 break;
+              case 'rotate_page_cw':
+                _rotateSinglePage(_currentPage, 90);
+                break;
               case 'rotate_cw':
                 _rotateActiveDocumentCW();
                 break;
@@ -3373,12 +3488,22 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
                 ),
               ),
               const PopupMenuItem(
+                value: 'rotate_page_cw',
+                child: Row(
+                  children: [
+                    Icon(Icons.rotate_90_degrees_cw_rounded, size: 18),
+                    SizedBox(width: 10),
+                    Text('Bu Sayfayı 90° Döndür'),
+                  ],
+                ),
+              ),
+              const PopupMenuItem(
                 value: 'rotate_cw',
                 child: Row(
                   children: [
                     Icon(Icons.rotate_right_rounded, size: 18),
                     SizedBox(width: 10),
-                    Text('90° Sağa Döndür'),
+                    Text('Tüm Belgeyi 90° Döndür'),
                   ],
                 ),
               ),
@@ -4358,6 +4483,9 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
                           child: SizedBox(
                             height: 140,
                             child: PdfPageView(
+                              key: ValueKey(
+                                'sidebar_thumb_${pageNumber}_${_activeTab?.pageRotations[pageNumber] ?? 0}_${_activeTab?.rotationDegrees ?? 0}',
+                              ),
                               document: _document,
                               pageNumber: pageNumber,
                               maximumDpi: 100,
@@ -4366,17 +4494,40 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
                         ),
                       ),
                       const SizedBox(height: 6),
-                      Text(
-                        '$pageNumber',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: isSelected
-                              ? FontWeight.bold
-                              : FontWeight.normal,
-                          color: isSelected
-                              ? Theme.of(context).colorScheme.primary
-                              : null,
-                        ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const SizedBox(width: 22),
+                          Text(
+                            '$pageNumber',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: isSelected
+                                  ? FontWeight.bold
+                                  : FontWeight.normal,
+                              color: isSelected
+                                  ? Theme.of(context).colorScheme.primary
+                                  : null,
+                            ),
+                          ),
+                          Tooltip(
+                            message: 'Sayfayı 90° Sağa Döndür',
+                            child: InkWell(
+                              onTap: () => _rotateSinglePage(pageNumber, 90),
+                              borderRadius: BorderRadius.circular(4),
+                              child: Padding(
+                                padding: const EdgeInsets.all(2),
+                                child: Icon(
+                                  Icons.rotate_right_rounded,
+                                  size: 16,
+                                  color: isDark
+                                      ? Colors.grey.shade400
+                                      : Colors.grey.shade700,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
