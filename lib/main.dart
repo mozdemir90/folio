@@ -1916,7 +1916,6 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
     if (activeTab == null) return;
 
     int fileSize = activeTab.fileBytes?.length ?? 0;
-    DateTime? lastModified;
     if (!kIsWeb && fileExistsSync(activeTab.filePath)) {
       fileSize = await fileLength(activeTab.filePath);
     }
@@ -1927,10 +1926,7 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
       return '${(bytes / (1024 * 1024)).toStringAsFixed(2)} MB';
     }
 
-    String formatDate(DateTime dt) {
-      return '${dt.day.toString().padLeft(2, '0')}.${dt.month.toString().padLeft(2, '0')}.${dt.year} ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
-    }
-
+    if (!mounted) return;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     await showDialog(
@@ -1953,10 +1949,6 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
             const SizedBox(height: 10),
             if (fileSize > 0) ...[
               _buildInfoRow('Dosya Boyutu', formatBytes(fileSize), isDark),
-              const SizedBox(height: 10),
-            ],
-            if (lastModified != null) ...[
-              _buildInfoRow('Son Düzenleme', formatDate(lastModified), isDark),
               const SizedBox(height: 10),
             ],
             _buildInfoRow('Konum', activeTab.filePath, isDark, isPath: true),
