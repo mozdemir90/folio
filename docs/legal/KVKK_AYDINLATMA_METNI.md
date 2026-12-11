@@ -10,9 +10,9 @@ Bu Aydınlatma Metni, 6698 sayılı Kişisel Verilerin Korunması Kanunu’nun (
 
 KVKK uyarınca Folio uygulamasının geliştiricisi ve hak sahibi olarak:
 
-- **Veri Sorumlusu:** [Adınız Soyadınız / Ticari Unvanınız]
-- **İletişim E-posta:** [destek@alanadiniz.com / ornek.eposta@gmail.com]
-- **Adres / Konum:** [Şehir, Türkiye]
+- **Veri Sorumlusu:** MozDev
+- **İletişim E-posta:** foliopdfreader@gmail.com
+- **Konum:** Türkiye
 
 ---
 
@@ -69,4 +69,4 @@ g) İşlenen verilerin münhasıran otomatik sistemler vasıtasıyla analiz edil
 
 ## 7. Başvuru ve İletişim
 
-Yukarıda belirtilen haklarınızı kullanmakla ilgili taleplerinizi; Veri Sorumlusuna Başvuru Usul ve Esasları Hakkında Tebliğ'e uygun olarak **[destek@alanadiniz.com / ornek.eposta@gmail.com]** e-posta adresine iletebilirsiniz. Başvurularınız mevzuata uygun olarak en geç 30 (otuz) gün içinde değerlendirilerek sonuçlandırılacaktır.
+Yukarıda belirtilen haklarınızı kullanmakla ilgili taleplerinizi; Veri Sorumlusuna Başvuru Usul ve Esasları Hakkında Tebliğ'e uygun olarak **foliopdfreader@gmail.com** e-posta adresine iletebilirsiniz. Başvurularınız mevzuata uygun olarak en geç 30 (otuz) gün içinde değerlendirilerek sonuçlandırılacaktır.

@@ -70,6 +70,6 @@ We may update this Privacy Policy from time to time. Any changes will be posted 
 
 If you have questions or inquiries regarding this Privacy Policy, please contact us at:
 
-- **Developer:** [Your Name / Organization Name]
-- **Email:** [your-email@example.com]
+- **Developer:** MozDev
+- **Email:** foliopdfreader@gmail.com
 - **Repository:** https://github.com/mozdemir90/folio

@@ -2,9 +2,13 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pdf_reader/annotations.dart';
+import 'package:pdf_reader/app_localizations.dart';
 import 'package:pdf_reader/signature_service.dart';
 
 void main() {
+  setUp(() {
+    S.setLanguage(AppLanguage.tr);
+  });
   group('Signature Logic & Normalization Tests', () {
     test('Normalizes multiple strokes within [0.0, 1.0] bounding box', () {
       final line1 = [

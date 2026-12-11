@@ -1,0 +1,6 @@
+# Folio TODO
+
+- [ ] [2026-12-07] **Aşama 1 (Google Play v1.1.1+7 yayını sonrası):** Yerel OCR özelliği ekle (Taranmış PDF ve fotoğraflardan internetsiz metin okuma/kopyalama ve basit .docx/.txt çıktısı — Android/iOS: ML Kit Text Recognition, Web: Tesseract.js).
+- [ ] [2026-12-07] **Aşama 2 (Web SaaS & Pro Abonelik aşamasında):** Sunucu destekli tam mizanpajlı PDF → Word (.docx), PDF → Excel (.xlsx) ve PDF → PowerPoint (.pptx) dönüştürme motorunu ekle (foliopdf.io / backend ile birlikte).
+- [ ] [2026-12-07] **Rakip Analizi Notu (PDF Reader - Inshore Studio, 10M+ indirme):** Rakip uygulama ücretsiz sürümü agresif tam ekran reklamlarla doldurup tek seferlik ₺819,99 ($19.99) karşılığında "Reklamları Kalıcı Kaldır" satıyor; ayrıca cihazdaki PDF'leri otomatik listeleme, Yer İmleri (Bookmarks), Tek Sayfa/Kitap modu, Doğrudan Yazdırma (Print) ve Word/Excel/PPT görüntüleme sunuyor.
+- [ ] [2026-12-07] **Folio Özellik & Premium Yol Haritası (Rakip Analizinden):** (1) Ücretsiz okuma deneyimini reklamsız tutarak rakipteki reklam şikayetlerini avantaja çevir, (2) Doğrudan Yazdırma (Print), Yer İmleri (Bookmarks) ve ASO anahtar kelime optimizasyonu ekle, (3) Folio Pro/Premium paketine: OCR, PDF → Word/Excel/PPT, PDF Sıkıştırma, Sayfa Silme/Sıralama, PDF Şifreleme ve Çoklu İmza Şablonları ekle.

@@ -5,11 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'annotations.dart';
+import 'app_localizations.dart';
 import 'pdf_export_service.dart';
 import 'pdf_tools_service.dart';
 import 'platform_storage.dart';
 import 'recent_documents.dart';
 import 'recent_documents_view.dart';
+import 'settings_service.dart';
 import 'signature_service.dart';
 
 void main(List<String> args) async {
@@ -58,21 +60,48 @@ class PdfReaderApp extends StatefulWidget {
 }
 
 class _PdfReaderAppState extends State<PdfReaderApp> {
-  ThemeMode _themeMode = ThemeMode.system;
+  AppSettings _appSettings = const AppSettings();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPersistedSettings();
+  }
+
+  Future<void> _loadPersistedSettings() async {
+    final loaded = await SettingsStorageService.loadSettings();
+    S.setLanguage(loaded.language);
+    if (mounted) {
+      setState(() {
+        _appSettings = loaded;
+      });
+    }
+  }
+
+  void _updateAppSettings(AppSettings updated) {
+    S.setLanguage(updated.language);
+    setState(() {
+      _appSettings = updated;
+    });
+  }
 
   void _toggleTheme() {
+    final systemDark =
+        WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+            Brightness.dark;
+    ThemeMode nextMode;
+    if (_appSettings.themeMode == ThemeMode.system) {
+      nextMode = systemDark ? ThemeMode.light : ThemeMode.dark;
+    } else if (_appSettings.themeMode == ThemeMode.dark) {
+      nextMode = ThemeMode.light;
+    } else {
+      nextMode = ThemeMode.dark;
+    }
+    final updated = _appSettings.copyWith(themeMode: nextMode);
     setState(() {
-      final systemDark =
-          WidgetsBinding.instance.platformDispatcher.platformBrightness ==
-              Brightness.dark;
-      if (_themeMode == ThemeMode.system) {
-        _themeMode = systemDark ? ThemeMode.light : ThemeMode.dark;
-      } else if (_themeMode == ThemeMode.dark) {
-        _themeMode = ThemeMode.light;
-      } else {
-        _themeMode = ThemeMode.dark;
-      }
+      _appSettings = updated;
     });
+    SettingsStorageService.saveSettings(updated);
   }
 
   @override
@@ -80,7 +109,7 @@ class _PdfReaderAppState extends State<PdfReaderApp> {
     return MaterialApp(
       title: 'Folio - Modern PDF Reader',
       debugShowCheckedModeBanner: false,
-      themeMode: _themeMode,
+      themeMode: _appSettings.themeMode,
       theme: ThemeData(
         useMaterial3: true,
         brightness: Brightness.light,
@@ -93,6 +122,12 @@ class _PdfReaderAppState extends State<PdfReaderApp> {
           backgroundColor: Color(0xFFFFFFFF),
           elevation: 0,
           surfaceTintColor: Colors.transparent,
+        ),
+        snackBarTheme: const SnackBarThemeData(
+          backgroundColor: Color(0xFF1E293B),
+          contentTextStyle: TextStyle(color: Colors.white, fontSize: 14),
+          actionTextColor: Color(0xFF60A5FA),
+          behavior: SnackBarBehavior.floating,
         ),
       ),
       darkTheme: ThemeData(
@@ -109,11 +144,19 @@ class _PdfReaderAppState extends State<PdfReaderApp> {
           elevation: 0,
           surfaceTintColor: Colors.transparent,
         ),
+        snackBarTheme: const SnackBarThemeData(
+          backgroundColor: Color(0xFFF1F5F9),
+          contentTextStyle: TextStyle(color: Color(0xFF0F172A), fontSize: 14),
+          actionTextColor: Color(0xFF1D4ED8),
+          behavior: SnackBarBehavior.floating,
+        ),
       ),
       home: PdfViewerHomeScreen(
         initialFilePath: widget.initialFilePath,
         initialFilePaths: widget.initialFilePaths,
         onToggleTheme: _toggleTheme,
+        appSettings: _appSettings,
+        onSettingsChanged: _updateAppSettings,
       ),
     );
   }
@@ -165,13 +208,19 @@ class PdfViewerHomeScreen extends StatefulWidget {
   final String? initialFilePath;
   final List<String>? initialFilePaths;
   final VoidCallback onToggleTheme;
+  final AppSettings appSettings;
+  final ValueChanged<AppSettings> onSettingsChanged;
 
   const PdfViewerHomeScreen({
     super.key,
     this.initialFilePath,
     this.initialFilePaths,
     required this.onToggleTheme,
+    this.appSettings = const AppSettings(),
+    this.onSettingsChanged = _noopSettingsChanged,
   });
+
+  static void _noopSettingsChanged(AppSettings _) {}
 
   @override
   State<PdfViewerHomeScreen> createState() => _PdfViewerHomeScreenState();
@@ -211,6 +260,7 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
   double _penWidth = 3.0;
   double _highlighterWidth = 24.0;
   bool _nightMode = false;
+  Brightness? _lastBrightness;
   int _passwordAttemptCount = 0;
   List<DrawingStroke>? _pendingSignatureStrokes;
   int? _signatureTargetPage;
@@ -220,7 +270,9 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
       _nightMode = !_nightMode;
     });
     _showSnackBar(
-      _nightMode ? 'Gece Okuma Modu açıldı' : 'Gece Okuma Modu kapatıldı',
+      _nightMode
+          ? S.t('Gece Okuma Modu açıldı', 'Night Reading Mode enabled')
+          : S.t('Gece Okuma Modu kapatıldı', 'Night Reading Mode disabled'),
     );
   }
 
@@ -394,6 +446,51 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
     }
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final brightness = Theme.of(context).brightness;
+    if (_lastBrightness != brightness) {
+      _lastBrightness = brightness;
+      _nightMode = brightness == Brightness.dark &&
+          widget.appSettings.defaultNightReadingMode;
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant PdfViewerHomeScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.appSettings.defaultNightReadingMode !=
+            widget.appSettings.defaultNightReadingMode ||
+        oldWidget.appSettings.themeMode != widget.appSettings.themeMode) {
+      final isDark = Theme.of(context).brightness == Brightness.dark;
+      _nightMode = isDark && widget.appSettings.defaultNightReadingMode;
+    }
+  }
+
+  void _openSettingsScreen() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (ctx) => FolioSettingsScreen(
+          currentSettings: widget.appSettings,
+          onSettingsChanged: (updated) {
+            widget.onSettingsChanged(updated);
+            final effectiveDark = updated.themeMode == ThemeMode.dark ||
+                (updated.themeMode == ThemeMode.system &&
+                    WidgetsBinding
+                            .instance.platformDispatcher.platformBrightness ==
+                        Brightness.dark);
+            setState(() {
+              _nightMode = effectiveDark && updated.defaultNightReadingMode;
+            });
+          },
+          recentDocumentsCount: _recentDocuments.length,
+          onRecentsCleared: _loadRecentDocuments,
+        ),
+      ),
+    );
+  }
+
   Future<void> _loadRecentDocuments() async {
     final docs = await RecentDocumentsService.getRecentDocuments();
     if (mounted) {
@@ -502,7 +599,10 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
       final files = await FilePicker.pickFiles(
         type: FileType.custom,
         allowedExtensions: ['pdf'],
-        dialogTitle: 'Bir veya Birden Fazla PDF Dosyası Seçin',
+        dialogTitle: S.t(
+          'Bir veya Birden Fazla PDF Dosyası Seçin',
+          'Select One or More PDF Files',
+        ),
       );
 
       if (files.isNotEmpty) {
@@ -545,15 +645,21 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
   Future<void> _handleToolScan(BuildContext ctx) async {
     final result = await PdfToolsService.scanDocument(ctx);
     if (result != null && mounted) {
+      final isLightTheme = Theme.of(context).brightness == Brightness.light;
+      if (isLightTheme && _nightMode) {
+        setState(() => _nightMode = false);
+      }
       _openToolResult(result);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: const Text('Tarama hazırlandı. Cihaza kaydetmek için dokunun.'),
+            content: Text(S.t(
+              'Tarama hazırlandı. Cihaza kaydetmek için dokunun.',
+              'Scan ready. Tap to save to device.',
+            )),
             behavior: SnackBarBehavior.floating,
             action: SnackBarAction(
-              label: 'Kaydet',
-              textColor: Colors.amberAccent,
+              label: S.t('Kaydet', 'Save'),
               onPressed: _saveActiveDocumentAs,
             ),
           ),
@@ -569,11 +675,13 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: const Text('PDF oluşturuldu. Cihaza kaydetmek için dokunun.'),
+            content: Text(S.t(
+              'PDF oluşturuldu. Cihaza kaydetmek için dokunun.',
+              'PDF created. Tap to save to device.',
+            )),
             behavior: SnackBarBehavior.floating,
             action: SnackBarAction(
-              label: 'Kaydet',
-              textColor: Colors.amberAccent,
+              label: S.t('Kaydet', 'Save'),
               onPressed: _saveActiveDocumentAs,
             ),
           ),
@@ -589,11 +697,13 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: const Text('PDF\'ler birleştirildi. Cihaza kaydetmek için dokunun.'),
+            content: Text(S.t(
+              'PDF\'ler birleştirildi. Cihaza kaydetmek için dokunun.',
+              'PDFs merged. Tap to save to device.',
+            )),
             behavior: SnackBarBehavior.floating,
             action: SnackBarAction(
-              label: 'Kaydet',
-              textColor: Colors.amberAccent,
+              label: S.t('Kaydet', 'Save'),
               onPressed: _saveActiveDocumentAs,
             ),
           ),
@@ -606,7 +716,10 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
     final files = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['pdf'],
-      dialogTitle: 'İmzalanacak PDF Belgesini Seçin',
+      dialogTitle: S.t(
+        'İmzalanacak PDF Belgesini Seçin',
+        'Select PDF Document to Sign',
+      ),
     );
     if (files.isNotEmpty && mounted) {
       final first = files.first;
@@ -643,7 +756,10 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
         _signatureTargetPage = _currentPage;
       });
       _showSnackBar(
-        'İmzanızı istediğiniz konuma sürükleyip yeşil onay butonuna dokunun.',
+        S.t(
+          'İmzanızı istediğiniz konuma sürükleyip yeşil onay butonuna dokunun.',
+          'Drag your signature into position and tap the green confirm button.',
+        ),
       );
     }
   }
@@ -689,11 +805,13 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: const Text('İmza belgeye eklendi. Değişiklikleri kaydetmek için dokunun.'),
+        content: Text(S.t(
+          'İmza belgeye eklendi. Değişiklikleri kaydetmek için dokunun.',
+          'Signature added. Tap to save changes.',
+        )),
         behavior: SnackBarBehavior.floating,
         action: SnackBarAction(
-          label: 'Kaydet',
-          textColor: Colors.amberAccent,
+          label: S.t('Kaydet', 'Save'),
           onPressed: _saveActiveDocument,
         ),
       ),
@@ -754,18 +872,21 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
               child: const Icon(Icons.auto_awesome_rounded, color: Color(0xFF3B82F6), size: 20),
             ),
             const SizedBox(width: 12),
-            const Expanded(
+            Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'PDF Araçları',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                    S.t('PDF Araçları', 'PDF Tools'),
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                   ),
-                  SizedBox(height: 2),
+                  const SizedBox(height: 2),
                   Text(
-                    '%100 Cihazınızda, Güvenli ve İnternetsiz',
-                    style: TextStyle(fontSize: 12, color: Colors.grey),
+                    S.t(
+                      '%100 Cihazınızda, Güvenli ve İnternetsiz',
+                      '100% On-Device, Private & Offline',
+                    ),
+                    style: const TextStyle(fontSize: 12, color: Colors.grey),
                   ),
                 ],
               ),
@@ -778,8 +899,11 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
         buildToolTile(
           icon: Icons.document_scanner_rounded,
           iconColor: const Color(0xFF4F46E5),
-          title: 'Belge Tara',
-          subtitle: 'Kamera ile otomatik kenar kırpmalı akıllı tarama',
+          title: S.t('Belge Tara', 'Scan Document'),
+          subtitle: S.t(
+            'Kamera ile otomatik kenar kırpmalı akıllı tarama',
+            'Smart camera scan with automatic edge cropping',
+          ),
           onTap: () {
             Navigator.pop(context);
             _handleToolScan(context);
@@ -788,8 +912,11 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
         buildToolTile(
           icon: Icons.photo_library_rounded,
           iconColor: const Color(0xFF0D9488),
-          title: 'Fotoğraflardan PDF Yap',
-          subtitle: 'Galeriden fotoğrafları seçip tek bir PDF\'e dönüştürün',
+          title: S.t('Fotoğraflardan PDF Yap', 'Photos to PDF'),
+          subtitle: S.t(
+            'Galeriden fotoğrafları seçip tek bir PDF\'e dönüştürün',
+            'Select photos from gallery and convert into one PDF',
+          ),
           onTap: () {
             Navigator.pop(context);
             _handleToolImageToPdf(context);
@@ -798,8 +925,11 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
         buildToolTile(
           icon: Icons.call_merge_rounded,
           iconColor: const Color(0xFFEA580C),
-          title: 'PDF\'leri Birleştir',
-          subtitle: 'Birden fazla PDF belgesini tek bir dosyada birleştirin',
+          title: S.t('PDF\'leri Birleştir', 'Merge PDFs'),
+          subtitle: S.t(
+            'Birden fazla PDF belgesini tek bir dosyada birleştirin',
+            'Combine multiple PDF documents into a single file',
+          ),
           onTap: () {
             Navigator.pop(context);
             _handleToolMergePdf(context);
@@ -808,8 +938,11 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
         buildToolTile(
           icon: Icons.draw_rounded,
           iconColor: const Color(0xFF7C3AED),
-          title: 'Belge İmzala',
-          subtitle: 'Belgenize parmağınızla veya kayıtlı imzanızla imza ekleyin',
+          title: S.t('Belge İmzala', 'Sign Document'),
+          subtitle: S.t(
+            'Belgenize parmağınızla veya kayıtlı imzanızla imza ekleyin',
+            'Add your drawn or saved signature onto a document',
+          ),
           onTap: () {
             Navigator.pop(context);
             if (_activeTab != null) {
@@ -1301,7 +1434,10 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
     setState(() {});
 
     _showSnackBar(
-      'Sayfa $pageNumber 90° ${isClockwise ? 'sağa' : 'sola'} döndürüldü',
+      S.t(
+        'Sayfa $pageNumber 90° ${isClockwise ? 'sağa' : 'sola'} döndürüldü',
+        'Page $pageNumber rotated 90° ${isClockwise ? 'right' : 'left'}',
+      ),
     );
   }
 
@@ -1326,7 +1462,10 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
 
     setState(() {});
 
-    _showSnackBar('Tüm belge 90° döndürüldü (${activeTab.rotationDegrees}°)');
+    _showSnackBar(S.t(
+      'Tüm belge 90° döndürüldü (${activeTab.rotationDegrees}°)',
+      'Entire document rotated 90° (${activeTab.rotationDegrees}°)',
+    ));
 
     // Automatically re-fit width to guarantee zero overflow in the new orientation
     Future.delayed(const Duration(milliseconds: 150), () {
@@ -1504,26 +1643,29 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
         ),
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.edit_note_rounded, size: 24, color: Color(0xFF2563EB)),
-            SizedBox(width: 10),
-            Text('Açıklamalı Belge'),
+            const Icon(Icons.edit_note_rounded, size: 24, color: Color(0xFF2563EB)),
+            const SizedBox(width: 10),
+            Text(S.t('Açıklamalı Belge', 'Annotated Document')),
           ],
         ),
-        content: const Text(
-          'Bu belgede çizimleriniz bulunmaktadır. Belgeyi nasıl dışa aktarmak istersiniz?',
-          style: TextStyle(fontSize: 14, height: 1.4),
+        content: Text(
+          S.t(
+            'Bu belgede çizimleriniz bulunmaktadır. Belgeyi nasıl dışa aktarmak istersiniz?',
+            'This document contains annotations. How would you like to export it?',
+          ),
+          style: const TextStyle(fontSize: 14, height: 1.4),
         ),
         actions: [
           OutlinedButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Orijinal (Çizimsiz)'),
+            child: Text(S.t('Orijinal (Çizimsiz)', 'Original (No Drawings)')),
           ),
           FilledButton.icon(
             onPressed: () => Navigator.pop(ctx, true),
             icon: const Icon(Icons.draw_rounded, size: 18),
-            label: const Text('Çizimlerle Birlikte'),
+            label: Text(S.t('Çizimlerle Birlikte', 'With Drawings')),
           ),
         ],
       ),
@@ -1553,13 +1695,13 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
                   const SizedBox(height: 8),
                   const CircularProgressIndicator(),
                   const SizedBox(height: 18),
-                  const Text(
-                    'Çizimler PDF\'e İşleniyor...',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                  Text(
+                    S.t('Çizimler PDF\'e İşleniyor...', 'Applying Drawings to PDF...'),
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Sayfa $curPage / $totalP işleniyor',
+                    S.t('Sayfa $curPage / $totalP işleniyor', 'Processing page $curPage / $totalP'),
                     style: const TextStyle(fontSize: 13, color: Colors.grey),
                   ),
                 ],
@@ -1600,7 +1742,10 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(message),
+        content: Text(
+          message,
+          style: const TextStyle(color: Colors.white),
+        ),
         backgroundColor: isError ? Colors.redAccent : const Color(0xFF0F766E),
         behavior: SnackBarBehavior.floating,
         duration: const Duration(seconds: 3),
@@ -1692,7 +1837,10 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
 
       if (!fileExistsSync(activeTab.filePath)) {
         _showSnackBar(
-          'Kaynak dosya bulunamadı: ${activeTab.filePath}',
+          S.t(
+            'Kaynak dosya bulunamadı: ${activeTab.filePath}',
+            'Source file not found: ${activeTab.filePath}',
+          ),
           isError: true,
         );
         return;
@@ -1705,37 +1853,55 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
           activeTab.filePath.contains('/cache/') ||
           activeTab.filePath.contains('Tarama_') ||
           activeTab.filePath.contains('Gorseller_') ||
+          activeTab.filePath.contains('Birlesmis_') ||
           activeTab.filePath.contains('Birlestirilmis_');
 
       if (isInternalTemp) {
-        await _saveActiveDocumentAs();
+        // Already rendered once above; pass directly so we don't prompt or render twice
+        await _saveActiveDocumentAs(preRenderedBytes: bytes);
       } else {
         await writeFileBytes(activeTab.filePath, bytes);
-        _showSnackBar('Değişiklikler başarıyla kaydedildi.');
+        _showSnackBar(S.t(
+          'Değişiklikler başarıyla kaydedildi.',
+          'Changes saved successfully.',
+        ));
       }
     } catch (e) {
-      _showSnackBar('Dosya kaydedilemedi: $e', isError: true);
+      _showSnackBar(
+        S.t('Dosya kaydedilemedi: $e', 'Could not save file: $e'),
+        isError: true,
+      );
     }
   }
 
-  Future<void> _saveActiveDocumentAs() async {
+  Future<void> _saveActiveDocumentAs({Uint8List? preRenderedBytes}) async {
     final activeTab = _activeTab;
     if (activeTab == null) return;
     try {
-      if (!kIsWeb && !fileExistsSync(activeTab.filePath) && activeTab.fileBytes == null) {
+      if (preRenderedBytes == null &&
+          !kIsWeb &&
+          !fileExistsSync(activeTab.filePath) &&
+          activeTab.fileBytes == null) {
         _showSnackBar(
-          'Kaynak dosya bulunamadı: ${activeTab.filePath}',
+          S.t(
+            'Kaynak dosya bulunamadı: ${activeTab.filePath}',
+            'Source file not found: ${activeTab.filePath}',
+          ),
           isError: true,
         );
         return;
       }
 
-      final bytes = await _resolveExportBytes(activeTab, promptAnnotationMode: true);
+      final bytes = preRenderedBytes ??
+          await _resolveExportBytes(activeTab, promptAnnotationMode: true);
       if (bytes == null) return;
 
       if (kIsWeb) {
         triggerWebDownload(bytes, activeTab.fileName);
-        _showSnackBar('Dosya indirildi: ${activeTab.fileName}');
+        _showSnackBar(S.t(
+          'Dosya indirildi: ${activeTab.fileName}',
+          'File downloaded: ${activeTab.fileName}',
+        ));
         return;
       }
 
@@ -1743,19 +1909,36 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
         fileName: activeTab.fileName,
         bytes: bytes,
         mimeType: 'application/pdf',
-        dialogTitle: 'PDF Dosyasını Kaydet',
+        dialogTitle: S.t('PDF Dosyasını Kaydet', 'Save PDF File'),
       );
 
       if (resultUri != null) {
-        final savedName = resultUri.pathSegments.isNotEmpty
-            ? resultUri.pathSegments.last
-            : activeTab.fileName;
-        _showSnackBar(
-          'Dosya başarıyla kaydedildi: ${savedName.isNotEmpty ? savedName : activeTab.fileName}',
-        );
+        final rawSegment = resultUri.pathSegments.isNotEmpty
+            ? Uri.decodeComponent(resultUri.pathSegments.last)
+            : '';
+        // On Android SAF, content:// URIs end with a numeric document ID (e.g. 4449)
+        final isNumericOnly = RegExp(r'^\d+(\.pdf)?$', caseSensitive: false)
+            .hasMatch(rawSegment.trim());
+        final isReadableFileName = resultUri.scheme != 'content' &&
+            rawSegment.toLowerCase().endsWith('.pdf') &&
+            !isNumericOnly;
+        if (isReadableFileName) {
+          _showSnackBar(S.t(
+            'Dosya başarıyla kaydedildi: $rawSegment',
+            'File saved successfully: $rawSegment',
+          ));
+        } else {
+          _showSnackBar(S.t(
+            'Dosya cihaza başarıyla kaydedildi.',
+            'File saved to device successfully.',
+          ));
+        }
       }
     } catch (e) {
-      _showSnackBar('Dosya kaydedilemedi: $e', isError: true);
+      _showSnackBar(
+        S.t('Dosya kaydedilemedi: $e', 'Could not save file: $e'),
+        isError: true,
+      );
     }
   }
 
@@ -2267,7 +2450,7 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
                         if (activeTab.undoHistory.isNotEmpty)
                           IconButton(
                             icon: const Icon(Icons.undo_rounded),
-                            tooltip: 'Geri Al',
+                            tooltip: S.t('Geri Al', 'Undo'),
                             onPressed: () {
                               _undoAnnotation(activeTab);
                               setModalState(() {});
@@ -2280,7 +2463,7 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
                       children: [
                         Expanded(
                           child: ChoiceChip(
-                            label: const Center(child: Text('Gezinme')),
+                            label: Center(child: Text(S.t('Gezinme', 'Browse'))),
                             selected:
                                 _activeAnnotationTool == AnnotationTool.none,
                             avatar: const Icon(Icons.near_me_rounded, size: 16),
@@ -2294,7 +2477,7 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
                         const SizedBox(width: 6),
                         Expanded(
                           child: ChoiceChip(
-                            label: const Center(child: Text('Vurgula')),
+                            label: Center(child: Text(S.t('Vurgula', 'Highlight'))),
                             selected: isHighlighter,
                             avatar:
                                 const Icon(Icons.border_color_rounded, size: 16),
@@ -2308,7 +2491,7 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
                         const SizedBox(width: 6),
                         Expanded(
                           child: ChoiceChip(
-                            label: const Center(child: Text('Kalem')),
+                            label: Center(child: Text(S.t('Kalem', 'Pen'))),
                             selected: isPen,
                             avatar: const Icon(Icons.edit_rounded, size: 16),
                             onSelected: (_) {
@@ -2321,7 +2504,7 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
                         const SizedBox(width: 6),
                         Expanded(
                           child: ChoiceChip(
-                            label: const Center(child: Text('Silgi')),
+                            label: Center(child: Text(S.t('Silgi', 'Eraser'))),
                             selected: isEraser,
                             avatar: const Icon(Icons.auto_fix_normal_rounded,
                                 size: 16),
@@ -2336,9 +2519,9 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
                     ),
                     if (isHighlighter || isPen) ...[
                       const SizedBox(height: 18),
-                      const Text(
-                        'Renk Seçin:',
-                        style: TextStyle(
+                      Text(
+                        S.t('Renk Seçin:', 'Select Color:'),
+                        style: const TextStyle(
                             fontSize: 13, fontWeight: FontWeight.w600),
                       ),
                       const SizedBox(height: 10),
@@ -2395,8 +2578,10 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
                             },
                             icon: const Icon(Icons.delete_sweep_rounded,
                                 color: Colors.redAccent, size: 18),
-                            label: const Text('Bu Sayfayı Temizle',
-                                style: TextStyle(color: Colors.redAccent)),
+                            label: Text(
+                              S.t('Bu Sayfayı Temizle', 'Clear This Page'),
+                              style: const TextStyle(color: Colors.redAccent),
+                            ),
                           ),
                         const Spacer(),
                         FilledButton.tonalIcon(
@@ -2405,12 +2590,12 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
                             _startSignatureFlow();
                           },
                           icon: const Icon(Icons.draw_rounded, size: 18, color: Color(0xFF7C3AED)),
-                          label: const Text('İmza Ekle'),
+                          label: Text(S.t('İmza Ekle', 'Add Signature')),
                         ),
                         const SizedBox(width: 8),
                         FilledButton(
                           onPressed: () => Navigator.pop(ctx),
-                          child: const Text('Tamam'),
+                          child: Text(S.t('Tamam', 'Done')),
                         ),
                       ],
                     ),
@@ -2898,44 +3083,44 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
               }
             },
             itemBuilder: (context) => [
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: 'rotate_page_cw',
                 child: Row(
                   children: [
-                    Icon(Icons.rotate_90_degrees_cw_rounded, size: 18),
-                    SizedBox(width: 8),
-                    Text('Bu Sayfayı 90° Sağa Döndür'),
+                    const Icon(Icons.rotate_90_degrees_cw_rounded, size: 18),
+                    const SizedBox(width: 8),
+                    Text(S.t('Bu Sayfayı 90° Sağa Döndür', 'Rotate This Page 90° Right')),
                   ],
                 ),
               ),
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: 'rotate_page_ccw',
                 child: Row(
                   children: [
-                    Icon(Icons.rotate_90_degrees_ccw_rounded, size: 18),
-                    SizedBox(width: 8),
-                    Text('Bu Sayfayı 90° Sola Döndür'),
+                    const Icon(Icons.rotate_90_degrees_ccw_rounded, size: 18),
+                    const SizedBox(width: 8),
+                    Text(S.t('Bu Sayfayı 90° Sola Döndür', 'Rotate This Page 90° Left')),
                   ],
                 ),
               ),
               const PopupMenuDivider(),
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: 'rotate_cw',
                 child: Row(
                   children: [
-                    Icon(Icons.rotate_right_rounded, size: 18),
-                    SizedBox(width: 8),
-                    Text('Tüm Belgeyi 90° Sağa Döndür'),
+                    const Icon(Icons.rotate_right_rounded, size: 18),
+                    const SizedBox(width: 8),
+                    Text(S.t('Tüm Belgeyi 90° Sağa Döndür', 'Rotate All Pages 90° Right')),
                   ],
                 ),
               ),
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: 'rotate_ccw',
                 child: Row(
                   children: [
-                    Icon(Icons.rotate_left_rounded, size: 18),
-                    SizedBox(width: 8),
-                    Text('Tüm Belgeyi 90° Sola Döndür'),
+                    const Icon(Icons.rotate_left_rounded, size: 18),
+                    const SizedBox(width: 8),
+                    Text(S.t('Tüm Belgeyi 90° Sola Döndür', 'Rotate All Pages 90° Left')),
                   ],
                 ),
               ),
@@ -3254,7 +3439,7 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
           OutlinedButton.icon(
             onPressed: () => _showPdfToolsSheet(context),
             icon: const Icon(Icons.auto_awesome_rounded, size: 17),
-            label: const Text('PDF Araçları'),
+            label: Text(S.t('PDF Araçları', 'PDF Tools')),
             style: OutlinedButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               shape: RoundedRectangleBorder(
@@ -3266,7 +3451,7 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
           FilledButton.tonalIcon(
             onPressed: _isLoading ? null : _pickAndOpenFile,
             icon: const Icon(Icons.file_open_rounded, size: 18),
-            label: const Text('Dosya Aç'),
+            label: Text(S.t('Dosya Aç', 'Open File')),
             style: FilledButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               shape: RoundedRectangleBorder(
@@ -3276,11 +3461,9 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
           ),
           const SizedBox(width: 8),
           IconButton(
-            icon: Icon(
-              isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
-            ),
-            tooltip: isDark ? 'Açık Mod' : 'Karanlık Mod',
-            onPressed: widget.onToggleTheme,
+            icon: const Icon(Icons.settings_outlined),
+            tooltip: S.t('Ayarlar ve Hakkında', 'Settings & About'),
+            onPressed: _openSettingsScreen,
           ),
           const SizedBox(width: 10),
         ],
@@ -3338,15 +3521,13 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.auto_awesome_rounded, size: 22),
-            tooltip: 'PDF Araçları',
+            tooltip: S.t('PDF Araçları', 'PDF Tools'),
             onPressed: () => _showPdfToolsSheet(context),
           ),
           IconButton(
-            icon: Icon(
-              isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
-            ),
-            tooltip: isDark ? 'Açık Mod' : 'Karanlık Mod',
-            onPressed: widget.onToggleTheme,
+            icon: const Icon(Icons.settings_outlined, size: 22),
+            tooltip: S.t('Ayarlar ve Hakkında', 'Settings & About'),
+            onPressed: _openSettingsScreen,
           ),
           const SizedBox(width: 6),
         ],
@@ -3472,33 +3653,33 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
           },
           itemBuilder: (context) => [
             // GRUP 1: Dosya ve Dışa Aktarma
-            const PopupMenuItem(
+            PopupMenuItem(
               value: 'save',
               child: Row(
                 children: [
-                  Icon(Icons.save_rounded, size: 18, color: Color(0xFF2563EB)),
-                  SizedBox(width: 10),
-                  Text('Kaydet'),
+                  const Icon(Icons.save_rounded, size: 18, color: Color(0xFF2563EB)),
+                  const SizedBox(width: 10),
+                  Text(S.t('Kaydet', 'Save')),
                 ],
               ),
             ),
-            const PopupMenuItem(
+            PopupMenuItem(
               value: 'save_as',
               child: Row(
                 children: [
-                  Icon(Icons.save_alt_rounded, size: 18),
-                  SizedBox(width: 10),
-                  Text('Farklı Kaydet...'),
+                  const Icon(Icons.save_alt_rounded, size: 18),
+                  const SizedBox(width: 10),
+                  Text(S.t('Farklı Kaydet...', 'Save As...')),
                 ],
               ),
             ),
-            const PopupMenuItem(
+            PopupMenuItem(
               value: 'share',
               child: Row(
                 children: [
-                  Icon(Icons.share_rounded, size: 18),
-                  SizedBox(width: 10),
-                  Text('Paylaş...'),
+                  const Icon(Icons.share_rounded, size: 18),
+                  const SizedBox(width: 10),
+                  Text(S.t('Paylaş...', 'Share...')),
                 ],
               ),
             ),
@@ -3512,37 +3693,40 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
                   children: [
                     const Icon(Icons.directions_rounded, size: 18),
                     const SizedBox(width: 10),
-                    Text('Sayfaya Git ($_currentPage / $_totalPages)'),
+                    Text(S.t(
+                      'Sayfaya Git ($_currentPage / $_totalPages)',
+                      'Go to Page ($_currentPage / $_totalPages)',
+                    )),
                   ],
                 ),
               ),
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: 'thumbnails',
                 child: Row(
                   children: [
-                    Icon(Icons.grid_view_rounded, size: 18),
-                    SizedBox(width: 10),
-                    Text('Sayfa Önizlemeleri'),
+                    const Icon(Icons.grid_view_rounded, size: 18),
+                    const SizedBox(width: 10),
+                    Text(S.t('Sayfa Önizlemeleri', 'Page Thumbnails')),
                   ],
                 ),
               ),
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: 'rotate_page_cw',
                 child: Row(
                   children: [
-                    Icon(Icons.rotate_90_degrees_cw_rounded, size: 18),
-                    SizedBox(width: 10),
-                    Text('Bu Sayfayı 90° Döndür'),
+                    const Icon(Icons.rotate_90_degrees_cw_rounded, size: 18),
+                    const SizedBox(width: 10),
+                    Text(S.t('Bu Sayfayı 90° Döndür', 'Rotate This Page 90°')),
                   ],
                 ),
               ),
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: 'rotate_cw',
                 child: Row(
                   children: [
-                    Icon(Icons.rotate_right_rounded, size: 18),
-                    SizedBox(width: 10),
-                    Text('Tüm Belgeyi 90° Döndür'),
+                    const Icon(Icons.rotate_right_rounded, size: 18),
+                    const SizedBox(width: 10),
+                    Text(S.t('Tüm Belgeyi 90° Döndür', 'Rotate All Pages 90°')),
                   ],
                 ),
               ),
@@ -3557,24 +3741,26 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
                     color: _nightMode ? Colors.amber : null,
                   ),
                   const SizedBox(width: 10),
-                  Text(_nightMode ? 'Gece Modunu Kapat' : 'Gece Okuma Modu'),
+                  Text(_nightMode
+                      ? S.t('Gece Modunu Kapat', 'Disable Night Mode')
+                      : S.t('Gece Okuma Modu', 'Night Reading Mode')),
                 ],
               ),
             ),
             const PopupMenuDivider(),
 
             // GRUP 3: Araçlar ve İşlemler
-            const PopupMenuItem(
+            PopupMenuItem(
               value: 'sign',
               child: Row(
                 children: [
-                  Icon(
+                  const Icon(
                     Icons.draw_rounded,
                     size: 18,
                     color: Color(0xFF7C3AED),
                   ),
-                  SizedBox(width: 10),
-                  Text('Belgeyi İmzala...'),
+                  const SizedBox(width: 10),
+                  Text(S.t('Belgeyi İmzala...', 'Sign Document...')),
                 ],
               ),
             ),
@@ -3588,39 +3774,42 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
                     color: Theme.of(context).colorScheme.primary,
                   ),
                   const SizedBox(width: 10),
-                  const Text('PDF Araçları...'),
+                  Text(S.t('PDF Araçları...', 'PDF Tools...')),
                 ],
               ),
             ),
-            const PopupMenuItem(
+            PopupMenuItem(
               value: 'rename',
               child: Row(
                 children: [
-                  Icon(Icons.edit_rounded, size: 18),
-                  SizedBox(width: 10),
-                  Text('Yeniden Adlandır...'),
+                  const Icon(Icons.edit_rounded, size: 18),
+                  const SizedBox(width: 10),
+                  Text(S.t('Yeniden Adlandır...', 'Rename...')),
                 ],
               ),
             ),
-            const PopupMenuItem(
+            PopupMenuItem(
               value: 'info',
               child: Row(
                 children: [
-                  Icon(Icons.info_outline_rounded, size: 18),
-                  SizedBox(width: 10),
-                  Text('Belge Bilgileri'),
+                  const Icon(Icons.info_outline_rounded, size: 18),
+                  const SizedBox(width: 10),
+                  Text(S.t('Belge Bilgileri', 'Document Info')),
                 ],
               ),
             ),
             const PopupMenuDivider(),
 
-            const PopupMenuItem(
+            PopupMenuItem(
               value: 'close',
               child: Row(
                 children: [
-                  Icon(Icons.close_rounded, size: 18, color: Colors.redAccent),
-                  SizedBox(width: 10),
-                  Text('Belgeyi Kapat', style: TextStyle(color: Colors.redAccent)),
+                  const Icon(Icons.close_rounded, size: 18, color: Colors.redAccent),
+                  const SizedBox(width: 10),
+                  Text(
+                    S.t('Belgeyi Kapat', 'Close Document'),
+                    style: const TextStyle(color: Colors.redAccent),
+                  ),
                 ],
               ),
             ),
@@ -3727,8 +3916,14 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
                   const SizedBox(height: 10),
                   Text(
                     _isMobile
-                        ? 'Minimalist ve akıcı PDF okuyucu.\nGörüntülemek için bir PDF belgesi seçin.'
-                        : 'Minimalist, akıcı ve yüksek performanslı belge okuyucu.\nGörüntülemek için bir PDF belgesi seçin veya doğrudan açın.',
+                        ? S.t(
+                            'Minimalist ve akıcı PDF okuyucu.\nGörüntülemek için bir PDF belgesi seçin.',
+                            'Minimalist and fast PDF reader.\nSelect a PDF document to view.',
+                          )
+                        : S.t(
+                            'Minimalist, akıcı ve yüksek performanslı belge okuyucu.\nGörüntülemek için bir PDF belgesi seçin veya doğrudan açın.',
+                            'Minimalist, fast, and high-performance PDF reader.\nSelect a PDF document or open one directly.',
+                          ),
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 14,
@@ -3741,10 +3936,10 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
                   FilledButton.icon(
                     onPressed: _pickAndOpenFile,
                     icon: const Icon(Icons.file_open_rounded, size: 20),
-                    label: const Text(
-                      'PDF Dosyası Seç',
+                    label: Text(
+                      S.t('PDF Dosyası Seç', 'Select PDF File'),
                       style:
-                          TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                          const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
                     ),
                     style: FilledButton.styleFrom(
                       padding: const EdgeInsets.symmetric(
@@ -3763,7 +3958,7 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 10),
                         child: Text(
-                          'veya PDF Araçları',
+                          S.t('veya PDF Araçları', 'or PDF Tools'),
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w500,
@@ -3781,7 +3976,7 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
                         child: _buildHomeToolCard(
                           icon: Icons.document_scanner_rounded,
                           iconColor: const Color(0xFF4F46E5),
-                          title: 'Belge Tara',
+                          title: S.t('Tara', 'Scan'),
                           isDark: isDark,
                           borderColor: borderColor,
                           onTap: () => _handleToolScan(context),
@@ -3792,7 +3987,7 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
                         child: _buildHomeToolCard(
                           icon: Icons.photo_library_rounded,
                           iconColor: const Color(0xFF0D9488),
-                          title: 'Fotoğraftan PDF',
+                          title: S.t('Foto → PDF', 'Photo → PDF'),
                           isDark: isDark,
                           borderColor: borderColor,
                           onTap: () => _handleToolImageToPdf(context),
@@ -3803,7 +3998,7 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
                         child: _buildHomeToolCard(
                           icon: Icons.call_merge_rounded,
                           iconColor: const Color(0xFFEA580C),
-                          title: 'PDF Birleştir',
+                          title: S.t('Birleştir', 'Merge'),
                           isDark: isDark,
                           borderColor: borderColor,
                           onTap: () => _handleToolMergePdf(context),
@@ -3828,10 +4023,10 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                         children: [
-                          _buildShortcutHint('$_modKey + O', 'Dosya Aç', isDark),
-                          _buildShortcutHint('$_modKey + B', 'Önizleme', isDark),
+                          _buildShortcutHint('$_modKey + O', S.t('Dosya Aç', 'Open File'), isDark),
+                          _buildShortcutHint('$_modKey + B', S.t('Önizleme', 'Thumbnails'), isDark),
                           _buildShortcutHint(
-                              '$_modKey + +/-', 'Yakınlaştır', isDark),
+                              '$_modKey + +/-', S.t('Yakınlaştır', 'Zoom'), isDark),
                         ],
                       ),
                     ),
@@ -3894,15 +4089,17 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
                 child: Icon(icon, size: 20, color: iconColor),
               ),
               const SizedBox(height: 8),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: isDark ? Colors.white : const Color(0xFF1E293B),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: isDark ? Colors.white : const Color(0xFF1E293B),
+                  ),
                 ),
               ),
             ],
@@ -4263,22 +4460,28 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
           ),
         ],
         errorBannerBuilder: (context, error, stackTrace, documentRef) {
-          String errorTitle = 'PDF Açılamadı';
-          String errorMessage =
-              'Belge açılırken bir sorun oluştu.\nLütfen dosyanın bozuk olmadığından emin olun.';
+          String errorTitle = S.t('PDF Açılamadı', 'Could Not Open PDF');
+          String errorMessage = S.t(
+            'Belge açılırken bir sorun oluştu.\nLütfen dosyanın bozuk olmadığından emin olun.',
+            'An error occurred while opening the document.\nPlease make sure the file is not corrupted.',
+          );
           IconData errorIcon = Icons.error_outline_rounded;
 
           if (error is PdfPasswordException) {
-            errorTitle = 'Şifre Gerekli';
-            errorMessage =
-                'Bu belge şifre korumalıdır.\nBelgeyi görüntülemek için geçerli şifreyi girmeniz gerekir.';
+            errorTitle = S.t('Şifre Gerekli', 'Password Required');
+            errorMessage = S.t(
+              'Bu belge şifre korumalıdır.\nBelgeyi görüntülemek için geçerli şifreyi girmeniz gerekir.',
+              'This document is password protected.\nEnter the valid password to view it.',
+            );
             errorIcon = Icons.lock_outline_rounded;
           } else if (error.toString().contains('PathNotFoundException') ||
               error.toString().contains('FileSystemException') ||
               (!kIsWeb && !fileExistsSync(tab.filePath))) {
-            errorTitle = 'Dosya Bulunamadı';
-            errorMessage =
-                'Seçilen dosya bulunamadı veya taşınmış olabilir.\nLütfen dosyanın cihazınızda var olduğunu kontrol edin.';
+            errorTitle = S.t('Dosya Bulunamadı', 'File Not Found');
+            errorMessage = S.t(
+              'Seçilen dosya bulunamadı veya taşınmış olabilir.\nLütfen dosyanın cihazınızda var olduğunu kontrol edin.',
+              'The selected file could not be found or may have been moved.\nPlease check that the file exists on your device.',
+            );
             errorIcon = Icons.folder_off_outlined;
           }
 

@@ -63,5 +63,6 @@ These Terms are governed by and construed in accordance with the laws of the Rep
 
 For inquiries regarding these Terms, contact us at:
 
-- **Email:** [your-email@example.com]
+- **Developer:** MozDev
+- **Email:** foliopdfreader@gmail.com
 - **Repository:** https://github.com/mozdemir90/folio

@@ -6,6 +6,7 @@ import 'package:pdf/pdf.dart' as p;
 import 'package:pdf/widgets.dart' as pw;
 import 'package:pdfrx/pdfrx.dart' as rx;
 import 'platform_storage.dart';
+import 'app_localizations.dart';
 
 class PdfToolResult {
   final String? filePath;
@@ -76,20 +77,23 @@ class PdfToolsService {
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
               ),
-              title: const Row(
+              title: Row(
                 children: [
-                  Icon(Icons.info_outline_rounded, color: Color(0xFF4F46E5)),
-                  SizedBox(width: 8),
-                  Text('Tarama Başlatılamadı'),
+                  const Icon(Icons.info_outline_rounded, color: Color(0xFF4F46E5)),
+                  const SizedBox(width: 8),
+                  Text(S.t('Tarama Başlatılamadı', 'Scan Could Not Start')),
                 ],
               ),
-              content: const Text(
-                'Cihazınızdaki Google Belge Tarama servisi şu anda yanıt vermedi.\n\nDilerseniz fotoğraflarınızı seçerek veya kameradan çekerek saniyeler içinde PDF\'e dönüştürebilirsiniz.',
+              content: Text(
+                S.t(
+                  'Cihazınızdaki Google Belge Tarama servisi şu anda yanıt vermedi.\n\nDilerseniz fotoğraflarınızı seçerek veya kameradan çekerek saniyeler içinde PDF\'e dönüştürebilirsiniz.',
+                  'Google Document Scanner on your device did not respond.\n\nYou can select photos from your gallery to convert them to PDF in seconds.',
+                ),
               ),
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(ctx),
-                  child: const Text('Kapat'),
+                  child: Text(S.t('Kapat', 'Close')),
                 ),
                 FilledButton.icon(
                   onPressed: () {
@@ -97,7 +101,7 @@ class PdfToolsService {
                     convertImagesToPdf(context);
                   },
                   icon: const Icon(Icons.photo_library_rounded, size: 18),
-                  label: const Text('Fotoğraftan PDF Yap'),
+                  label: Text(S.t('Fotoğraftan PDF Yap', 'Photo to PDF')),
                 ),
               ],
             ),
@@ -124,18 +128,26 @@ class PdfToolsService {
                   color: const Color(0xFF4F46E5),
                 ),
                 const SizedBox(width: 8),
-                Text(isAppleMobile ? 'Belgeyi PDF Yap' : 'Fotoğraftan PDF'),
+                Text(isAppleMobile
+                    ? S.t('Belgeyi PDF Yap', 'Scan to PDF')
+                    : S.t('Fotoğraftan PDF', 'Photo to PDF')),
               ],
             ),
             content: Text(
               isAppleMobile
-                  ? 'Kameranızla çektiğiniz veya galerinizdeki fotoğrafları seçerek saniyeler içinde yüksek kaliteli bir PDF belgesine dönüştürebilirsiniz.'
-                  : 'Bilgisayarınızdaki veya tarayıcınızdaki fotoğrafları seçerek saniyeler içinde PDF belgesine dönüştürebilirsiniz.',
+                  ? S.t(
+                      'Kameranızla çektiğiniz veya galerinizdeki fotoğrafları seçerek saniyeler içinde yüksek kaliteli bir PDF belgesine dönüştürebilirsiniz.',
+                      'Select photos from your camera or gallery to convert them into a high-quality PDF document in seconds.',
+                    )
+                  : S.t(
+                      'Bilgisayarınızdaki veya tarayıcınızdaki fotoğrafları seçerek saniyeler içinde PDF belgesine dönüştürebilirsiniz.',
+                      'Select photos on your computer or browser to convert them into a PDF document in seconds.',
+                    ),
             ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx),
-                child: const Text('Vazgeç'),
+                child: Text(S.t('Vazgeç', 'Cancel')),
               ),
               FilledButton.icon(
                 onPressed: () {
@@ -143,7 +155,7 @@ class PdfToolsService {
                   convertImagesToPdf(context);
                 },
                 icon: const Icon(Icons.photo_library_rounded, size: 18),
-                label: const Text('Fotoğraf Seç'),
+                label: Text(S.t('Fotoğraf Seç', 'Select Photos')),
               ),
             ],
           ),
@@ -158,7 +170,7 @@ class PdfToolsService {
     try {
       final files = await FilePicker.pickFiles(
         type: FileType.image,
-        dialogTitle: 'PDF Yapılacak Fotoğrafları Seçin',
+        dialogTitle: S.t('PDF Yapılacak Fotoğrafları Seçin', 'Select Photos to Convert to PDF'),
       );
 
       if (files.isEmpty) return null;
@@ -200,13 +212,13 @@ class PdfToolsService {
                   const SizedBox(height: 8),
                   const CircularProgressIndicator(),
                   const SizedBox(height: 18),
-                  const Text(
-                    'Fotoğraflar PDF\'e Dönüştürülüyor...',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                  Text(
+                    S.t('Fotoğraflar PDF\'e Dönüştürülüyor...', 'Converting Photos to PDF...'),
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    '$processedCount / $total fotoğraf işlendi',
+                    S.t('$processedCount / $total fotoğraf işlendi', '$processedCount / $total photos processed'),
                     style: const TextStyle(fontSize: 13, color: Colors.grey),
                   ),
                 ],
@@ -258,7 +270,10 @@ class PdfToolsService {
           Navigator.of(context, rootNavigator: true).pop();
         } catch (_) {}
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Dönüştürme başarısız oldu: $e'), behavior: SnackBarBehavior.floating),
+          SnackBar(
+            content: Text(S.t('Dönüştürme başarısız oldu: $e', 'Conversion failed: $e')),
+            behavior: SnackBarBehavior.floating,
+          ),
         );
       }
       return null;
@@ -271,14 +286,20 @@ class PdfToolsService {
       final files = await FilePicker.pickFiles(
         type: FileType.custom,
         allowedExtensions: ['pdf'],
-        dialogTitle: 'Birleştirilecek PDF Dosyalarını Seçin (En az 2 dosya)',
+        dialogTitle: S.t(
+          'Birleştirilecek PDF Dosyalarını Seçin (En az 2 dosya)',
+          'Select PDF Files to Merge (At least 2 files)',
+        ),
       );
 
       if (files.length < 2) {
         if (files.length == 1 && context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Birleştirme için lütfen en az 2 PDF dosyası seçin.'),
+            SnackBar(
+              content: Text(S.t(
+                'Birleştirme için lütfen en az 2 PDF dosyası seçin.',
+                'Please select at least 2 PDF files to merge.',
+              )),
               behavior: SnackBarBehavior.floating,
             ),
           );
@@ -316,13 +337,13 @@ class PdfToolsService {
                   const SizedBox(height: 8),
                   const CircularProgressIndicator(),
                   const SizedBox(height: 18),
-                  const Text(
-                    'PDF Belgeleri Birleştiriliyor...',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                  Text(
+                    S.t('PDF Belgeleri Birleştiriliyor...', 'Merging PDF Documents...'),
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    '$currentDoc / $totalDocs belge aktarılıyor',
+                    S.t('$currentDoc / $totalDocs belge aktarılıyor', '$currentDoc / $totalDocs documents merged'),
                     style: const TextStyle(fontSize: 13, color: Colors.grey),
                   ),
                 ],
@@ -372,7 +393,10 @@ class PdfToolsService {
           Navigator.of(context, rootNavigator: true).pop();
         } catch (_) {}
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Birleştirme başarısız oldu: $e'), behavior: SnackBarBehavior.floating),
+          SnackBar(
+            content: Text(S.t('Birleştirme başarısız oldu: $e', 'Merge failed: $e')),
+            behavior: SnackBarBehavior.floating,
+          ),
         );
       }
       return null;
