@@ -78,5 +78,6 @@ Bu Sözleşme'nin uygulanmasında ve yorumlanmasında **Türkiye Cumhuriyeti Kan
 
 Kullanım Koşulları ile ilgili sorularınız için bizimle iletişime geçebilirsiniz:
 
-- **E-posta:** [destek@alanadiniz.com / ornek.eposta@gmail.com]
+- **Geliştirici:** MozDev
+- **E-posta:** foliopdfreader@gmail.com
 - **Web / Depo:** https://github.com/mozdemir90/folio

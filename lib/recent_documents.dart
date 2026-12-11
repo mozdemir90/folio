@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:path_provider/path_provider.dart';
+import 'app_localizations.dart';
 
 class RecentDocument {
   final String filePath;
@@ -27,11 +28,17 @@ class RecentDocument {
   String get relativeTime {
     final now = DateTime.now();
     final diff = now.difference(lastOpened);
-    if (diff.inMinutes < 1) return 'Az önce';
-    if (diff.inMinutes < 60) return '${diff.inMinutes} dk önce';
-    if (diff.inHours < 24) return '${diff.inHours} saat önce';
-    if (diff.inDays == 1) return 'Dün';
-    if (diff.inDays < 7) return '${diff.inDays} gün önce';
+    if (diff.inMinutes < 1) return S.t('Az önce', 'Just now');
+    if (diff.inMinutes < 60) {
+      return S.t('${diff.inMinutes} dk önce', '${diff.inMinutes}m ago');
+    }
+    if (diff.inHours < 24) {
+      return S.t('${diff.inHours} saat önce', '${diff.inHours}h ago');
+    }
+    if (diff.inDays == 1) return S.t('Dün', 'Yesterday');
+    if (diff.inDays < 7) {
+      return S.t('${diff.inDays} gün önce', '${diff.inDays}d ago');
+    }
     return '${lastOpened.day.toString().padLeft(2, '0')}.${lastOpened.month.toString().padLeft(2, '0')}.${lastOpened.year}';
   }
 

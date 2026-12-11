@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'annotations.dart';
+import 'app_localizations.dart';
 
 /// 1. Cihazda Güvenli İmza Saklama Servisi (%100 Yerel ve Çevrimdışı)
 class SignatureStorageService {
@@ -217,10 +218,10 @@ class _SignatureDialogState extends State<SignatureDialog> {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      'İmza Oluştur',
-                      style: TextStyle(
+                      S.t('İmza Oluştur', 'Create Signature'),
+                      style: const TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
                       ),
@@ -230,7 +231,7 @@ class _SignatureDialogState extends State<SignatureDialog> {
                     TextButton.icon(
                       onPressed: _clearCanvas,
                       icon: const Icon(Icons.refresh_rounded, size: 16),
-                      label: const Text('Temizle'),
+                      label: Text(S.t('Temizle', 'Clear')),
                       style: TextButton.styleFrom(
                         visualDensity: VisualDensity.compact,
                       ),
@@ -244,7 +245,7 @@ class _SignatureDialogState extends State<SignatureDialog> {
                 OutlinedButton.icon(
                   onPressed: _useSavedSignature,
                   icon: const Icon(Icons.history_edu_rounded, size: 18, color: Color(0xFF7C3AED)),
-                  label: const Text('Kayıtlı İmzayı Kullan'),
+                  label: Text(S.t('Kayıtlı İmzayı Kullan', 'Use Saved Signature')),
                   style: OutlinedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 10),
                     shape: RoundedRectangleBorder(
@@ -260,7 +261,7 @@ class _SignatureDialogState extends State<SignatureDialog> {
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 10),
                       child: Text(
-                        'veya yeni imza çizin',
+                        S.t('veya yeni imza çizin', 'or draw a new signature'),
                         style: TextStyle(
                           fontSize: 11,
                           color: isDark ? Colors.grey.shade400 : Colors.grey.shade600,
@@ -317,7 +318,7 @@ class _SignatureDialogState extends State<SignatureDialog> {
                           if (_lines.isEmpty && _currentLine == null)
                             Center(
                               child: Text(
-                                'Parmağınızla imzanızı buraya çizin',
+                                S.t('Parmağınızla imzanızı buraya çizin', 'Draw your signature here'),
                                 style: TextStyle(
                                   fontSize: 13,
                                   color: isDark ? Colors.grey.shade600 : Colors.grey.shade400,
@@ -371,7 +372,7 @@ class _SignatureDialogState extends State<SignatureDialog> {
               Row(
                 children: [
                   Text(
-                    'Mürekkep:',
+                    S.t('Mürekkep:', 'Ink:'),
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w500,
@@ -418,7 +419,7 @@ class _SignatureDialogState extends State<SignatureDialog> {
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          'Cihazda sakla',
+                          S.t('Cihazda sakla', 'Save on device'),
                           style: TextStyle(
                             fontSize: 12,
                             color: isDark ? Colors.grey.shade300 : Colors.grey.shade700,
@@ -437,7 +438,7 @@ class _SignatureDialogState extends State<SignatureDialog> {
                 children: [
                   TextButton(
                     onPressed: () => Navigator.pop(context),
-                    child: const Text('İptal'),
+                    child: Text(S.t('İptal', 'Cancel')),
                   ),
                   const SizedBox(width: 10),
                   FilledButton.icon(
@@ -445,7 +446,7 @@ class _SignatureDialogState extends State<SignatureDialog> {
                         ? () => _confirmSignature(const Size(400, 180))
                         : null,
                     icon: const Icon(Icons.check_rounded, size: 18),
-                    label: const Text('İmzayı Ekle'),
+                    label: Text(S.t('İmzayı Ekle', 'Add Signature')),
                     style: FilledButton.styleFrom(
                       backgroundColor: const Color(0xFF7C3AED),
                       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
@@ -596,13 +597,13 @@ class _MovableSignatureOverlayState extends State<MovableSignatureOverlay> {
                       ),
                     ),
                     const SizedBox(width: 4),
-                    const Expanded(
+                    Expanded(
                       child: Text(
-                        'İmzayı Konumlandır',
+                        S.t('İmzayı Konumlandır', 'Position Signature'),
                         textAlign: TextAlign.center,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
+                        style: const TextStyle(
                           color: Colors.white,
                           fontSize: 10,
                           fontWeight: FontWeight.bold,

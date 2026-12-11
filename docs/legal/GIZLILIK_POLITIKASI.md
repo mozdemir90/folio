@@ -76,6 +76,6 @@ Uygulamaya yeni özellikler eklendiğinde veya yasal mevzuattaki değişiklikler
 
 Gizlilik Politikamız veya Folio uygulaması ile ilgili her türlü soru, geri bildirim veya görüşleriniz için bizimle iletişime geçebilirsiniz:
 
-- **Geliştirici / Veri Sorumlusu:** [Adınız / Geliştirici İsminiz]
-- **E-posta:** [destek@alanadiniz.com / ornek.eposta@gmail.com]
+- **Geliştirici / Veri Sorumlusu:** MozDev
+- **E-posta:** foliopdfreader@gmail.com
 - **Proje Deposu:** https://github.com/mozdemir90/folio

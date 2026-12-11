@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'app_localizations.dart';
 import 'recent_documents.dart';
 
 class RecentDocumentsView extends StatelessWidget {
@@ -63,9 +64,9 @@ class RecentDocumentsView extends StatelessWidget {
                     color: Color(0xFF3B82F6),
                   ),
                   const SizedBox(width: 8),
-                  const Text(
-                    'Son Açılan Belgeler',
-                    style: TextStyle(
+                  Text(
+                    S.t('Son Açılan Belgeler', 'Recent Documents'),
+                    style: const TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
                       letterSpacing: -0.2,
@@ -92,8 +93,10 @@ class RecentDocumentsView extends StatelessWidget {
                   TextButton.icon(
                     onPressed: onClearAll,
                     icon: const Icon(Icons.delete_sweep_rounded, size: 16),
-                    label:
-                        const Text('Temizle', style: TextStyle(fontSize: 12)),
+                    label: Text(
+                      S.t('Temizle', 'Clear'),
+                      style: const TextStyle(fontSize: 12),
+                    ),
                     style: TextButton.styleFrom(
                       foregroundColor: Colors.grey.shade500,
                       padding:
@@ -230,7 +233,7 @@ class RecentDocumentsView extends StatelessWidget {
                           // Remove button
                           IconButton(
                             icon: const Icon(Icons.close_rounded, size: 16),
-                            tooltip: 'Listeden Kaldır',
+                            tooltip: S.t('Listeden Kaldır', 'Remove from List'),
                             splashRadius: 16,
                             visualDensity: VisualDensity.compact,
                             onPressed: () => onRemoveFile(doc.filePath),
