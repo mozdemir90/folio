@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pdf_reader/app_localizations.dart';
 import 'package:pdf_reader/main.dart';
+import 'package:pdf_reader/settings_service.dart';
 
 void main() {
   testWidgets('Home screen compact cards, Settings & English language switch test',
@@ -43,7 +44,7 @@ void main() {
 
     await tester.drag(find.byType(ListView), const Offset(0, -500));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Version 1.1.1'), findsWidgets);
+    expect(find.textContaining('Version ${AppMetadata.appVersion}'), findsWidgets);
     expect(find.textContaining('MozDev'), findsWidgets);
 
     // Go back to Home Screen and confirm English labels

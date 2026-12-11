@@ -10,8 +10,8 @@ import 'signature_service.dart';
 
 class AppMetadata {
   static const String appName = 'Folio';
-  static const String appVersion = '1.1.1';
-  static const String appBuildNumber = '7';
+  static const String appVersion = '1.2.0';
+  static const String appBuildNumber = '8';
   static String get fullVersion => S.t(
         '$appVersion (Yapı $appBuildNumber)',
         '$appVersion (Build $appBuildNumber)',

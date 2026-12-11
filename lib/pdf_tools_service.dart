@@ -55,7 +55,7 @@ class PdfToolsService {
         }
 
         if (context.mounted) {
-          showDialog(
+          final shouldConvert = await showDialog<bool>(
             context: context,
             builder: (ctx) => AlertDialog(
               shape: RoundedRectangleBorder(
@@ -76,20 +76,20 @@ class PdfToolsService {
               ),
               actions: [
                 TextButton(
-                  onPressed: () => Navigator.pop(ctx),
+                  onPressed: () => Navigator.pop(ctx, false),
                   child: Text(S.t('Kapat', 'Close')),
                 ),
                 FilledButton.icon(
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    convertImagesToPdf(context);
-                  },
+                  onPressed: () => Navigator.pop(ctx, true),
                   icon: const Icon(Icons.photo_library_rounded, size: 18),
                   label: Text(S.t('Fotoğraftan PDF Yap', 'Photo to PDF')),
                 ),
               ],
             ),
           );
+          if (shouldConvert == true && context.mounted) {
+            return await convertImagesToPdf(context);
+          }
         }
         return null;
       } finally {
@@ -101,7 +101,7 @@ class PdfToolsService {
       // iOS ve Masaüstü platformları için bilgilendirme ve fotoğraf seçimi
       if (context.mounted) {
         final isAppleMobile = !kIsWeb && Platform.isIOS;
-        showDialog(
+        final shouldConvert = await showDialog<bool>(
           context: context,
           builder: (ctx) => AlertDialog(
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -130,20 +130,20 @@ class PdfToolsService {
             ),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(ctx),
+                onPressed: () => Navigator.pop(ctx, false),
                 child: Text(S.t('Vazgeç', 'Cancel')),
               ),
               FilledButton.icon(
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  convertImagesToPdf(context);
-                },
+                onPressed: () => Navigator.pop(ctx, true),
                 icon: const Icon(Icons.photo_library_rounded, size: 18),
                 label: Text(S.t('Fotoğraf Seç', 'Select Photos')),
               ),
             ],
           ),
         );
+        if (shouldConvert == true && context.mounted) {
+          return await convertImagesToPdf(context);
+        }
       }
       return null;
     }
