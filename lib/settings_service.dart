@@ -351,11 +351,14 @@ class _FolioSettingsScreenState extends State<FolioSettingsScreen> {
         ),
         shape: Border(bottom: BorderSide(color: borderColor, width: 1)),
       ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: ListView(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+      body: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.only(bottom: 24),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 20, 16, 40),
             children: [
               // Gizlilik Güvencesi Kartı
               Container(
@@ -838,10 +841,11 @@ class _FolioSettingsScreenState extends State<FolioSettingsScreen> {
                   ],
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 48),
             ],
           ),
         ),
+      ),
       ),
     );
   }

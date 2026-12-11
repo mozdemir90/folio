@@ -169,6 +169,7 @@ class PdfTab {
   int totalPages;
   double zoomRatio;
   int rotationDegrees;
+  bool isScanned;
   Map<int, int> pageRotations;
   Map<int, List<DrawingStroke>> annotations;
   List<Map<String, dynamic>> undoHistory;
@@ -189,6 +190,7 @@ class PdfTab {
     this.totalPages = 0,
     this.zoomRatio = 1.0,
     this.rotationDegrees = 0,
+    this.isScanned = false,
     Map<int, int>? pageRotations,
     Map<int, List<DrawingStroke>>? annotations,
     List<Map<String, dynamic>>? undoHistory,
@@ -628,14 +630,20 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
     }
   }
 
+  bool _isScannedFileName(String name) {
+    return name.startsWith('Tarama_') ||
+        name.startsWith('Gorsel_') ||
+        name.startsWith('Scan_') ||
+        name.startsWith('Image_');
+  }
+
   Future<void> _handleToolScan(BuildContext ctx) async {
     final file = await PdfToolsService.scanDocument(ctx);
     if (file != null && mounted) {
-      final isLightTheme = Theme.of(context).brightness == Brightness.light;
-      if (isLightTheme && _nightMode) {
+      if (_nightMode) {
         setState(() => _nightMode = false);
       }
-      _checkAndOpenFile(file.path);
+      _checkAndOpenFile(file.path, isScanned: true);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -657,7 +665,10 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
   Future<void> _handleToolImageToPdf(BuildContext ctx) async {
     final file = await PdfToolsService.convertImagesToPdf(ctx);
     if (file != null && mounted) {
-      _checkAndOpenFile(file.path);
+      if (_nightMode) {
+        setState(() => _nightMode = false);
+      }
+      _checkAndOpenFile(file.path, isScanned: true);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -961,7 +972,7 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
     }
   }
 
-  void _checkAndOpenFile(String rawPath) {
+  void _checkAndOpenFile(String rawPath, {bool isScanned = false}) {
     var path = rawPath.trim();
     if (path.startsWith('file://')) {
       final uri = Uri.tryParse(path);
@@ -991,7 +1002,7 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
         }
       }
     } catch (_) {}
-    _openFile(path);
+    _openFile(path, isScanned: isScanned);
   }
 
   void _showInvalidFormatDialog(String path) {
@@ -1045,21 +1056,27 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
     );
   }
 
-  void _openFile(String path) {
+  void _openFile(String path, {bool isScanned = false}) {
     final existingIndex = _tabs.indexWhere((t) => t.filePath == path);
     if (existingIndex != -1) {
       setState(() {
+        if (isScanned) {
+          _tabs[existingIndex].isScanned = true;
+        }
         _activeTabIndex = existingIndex;
       });
       return;
     }
 
+    final fileName = _getFileName(path);
+    final scanned = isScanned || _isScannedFileName(fileName);
     final controller = PdfViewerController();
     final tab = PdfTab(
       id: '${DateTime.now().microsecondsSinceEpoch}_${path.hashCode}',
       filePath: path,
-      fileName: _getFileName(path),
+      fileName: fileName,
       controller: controller,
+      isScanned: scanned,
     );
 
     tab.documentRef = PdfDocumentRefFile(
@@ -1072,6 +1089,9 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
     controller.addListener(() => _onTabControllerUpdate(tab));
 
     setState(() {
+      if (_nightMode && scanned) {
+        _nightMode = false;
+      }
       _tabs.add(tab);
       _activeTabIndex = _tabs.length - 1;
     });
@@ -4294,7 +4314,7 @@ class _PdfViewerHomeScreenState extends State<PdfViewerHomeScreen> {
             : const NeverScrollableScrollPhysics(),
         pagePaintCallbacks: [
           (canvas, pageRect, page) {
-            if (_nightMode) {
+            if (_nightMode && !tab.isScanned) {
               canvas.drawRect(
                 pageRect,
                 Paint()
